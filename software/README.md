@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-So far there are two commands, `help` and `status`. The device tree, tasks, the display and the other commands come next.
+So far there are `help`, `status`, `tree`, `scan` and the [task commands](agent/tasks/README.md). The display and the other commands come next.
 
 ## Build and run
 
@@ -53,12 +53,37 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Module.h`](agent/include/bb/Module.h) | A part of the agent: where it adds commands and does its work |
 | [`Agent.h`](agent/include/bb/Agent.h) | What a module can reach: commands, the runner, the head node, the status, config files |
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
+| [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
 | [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
 | [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
 | [`Protocol.h`](client/include/bb/Protocol.h) | The text that goes over the socket |
+
+### The device tree
+
+At startup, and with `scan`, BB looks at the USB, HDMI and camera ports and builds an MRS device tree of what it finds. `tree` shows it, for example:
+
+```
+bb
+  jetson
+    display       J4 HDMI, 1920x1080, default (virtual)
+  external
+    keyboard      USB 1-2, USB Keyboard
+    device        USB 1-3, USB Headset
+      microphone  USB 1-3, hw:1,0
+      speaker     USB 1-3, hw:1,0
+```
+
+- **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
+- **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
+- **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
+- **Unknown devices** are listed with their USB number. Serial numbers are never read.
+- **For commands:** [`Devices.h`](devices/include/bb/Devices.h) has the display and speaker nodes and `FindDevice`.
+- **Without the hardware:** set `BB_SCAN_ROOT` to a folder with a made-up `/sys` and `/proc`, as [`test_devices.cpp`](tests/test_devices.cpp) does.
+
+To recognise another kind of device, extend `Scan.cpp`, and `Tree.cpp` if it needs a new node type.
 
 ### Adding a command
 

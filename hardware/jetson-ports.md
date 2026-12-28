@@ -2,7 +2,7 @@
 
 This file tracks which ports and pins of BB's Jetson are in use. The board is the **Jetson Nano 2GB Developer Kit** (carrier board P3542). The 4GB kit has different connectors, so do not use its layout here.
 
-When something is connected, change the status of the port or pin and fill in "Used by".
+When something is connected, change the status of the port or pin and fill in "Used by". For HDMI, camera and USB ports, also change [`software/config/ports.txt`](../software/config/ports.txt), which BB's port scan reads.
 
 ## Status meanings
 
@@ -19,7 +19,6 @@ These connections are planned, but the ports they could use stay marked as unuse
 | Connection | Status it will have | Ports that could serve it |
 | --- | --- | --- |
 | Robot body over USB | External | J9 or J10 if the Jetson is the USB host. J13 if the body is the host and the Jetson is the device. |
-| Display for the internal build | Internal | See [Display options](#display-options). |
 | External power supply | External | J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once. |
 
 ## Connectors
@@ -30,7 +29,7 @@ These connections are planned, but the ports they could use stay marked as unuse
 | - | microSD slot | Push-push slot | Internal | System card |
 | J2 | USB-C, power only | 5 V, 3 A supply | Unused | |
 | J3 | Ethernet (RJ45) | Gigabit | Unused | |
-| J4 | HDMI | Only video output connector on the board | Unused | |
+| J4 | HDMI | Only video output connector on the board | Internal | Display (exact model to be chosen) |
 | J5 | Camera connector | MIPI CSI-2 input. Cannot drive a display | Unused | |
 | J6 | 40-pin header | See [pin table](#40-pin-header-j6) | Per pin | |
 | J7 | 4-pin fan header | 5 V fans only. Not fitted on some units. See [pin table](#fan-header-j7) | Unused | |
@@ -143,7 +142,7 @@ J11 is an alternative to J12 that can be soldered on. It carries the same button
 
 ## Display options
 
-The type of display is not decided. These ports could serve one:
+BB's first display is an HDMI one on J4; the exact model is not decided. These ports could serve a display:
 
 | Display type | Ports |
 | --- | --- |
