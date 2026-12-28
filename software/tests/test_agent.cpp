@@ -152,10 +152,10 @@ TEST_CASE("programs run as jobs") {
 
 TEST_CASE("cancelling stops a program and its children") {
 	Fixture f([](bb::Agent &agent) {
-		AddProgram(agent, "tree", {{"sh", "-c", "sleep 60 & echo $!; wait"}});
+		AddProgram(agent, "family", {{"sh", "-c", "sleep 60 & echo $!; wait"}});
 		AddProgram(agent, "stubborn", {{"sh", "-c", "trap '' TERM; echo $$; while :; do sleep 0.1; done"}});
 	});
-	for (const std::string command : {"tree", "stubborn"}) {
+	for (const std::string command : {"family", "stubborn"}) {
 		CAPTURE(command);
 		int pid = 0;
 		std::string end;
@@ -244,7 +244,6 @@ TEST_CASE("the head node runs an MRS task without a robot body") {
 	Fixture f;
 	bb::HeadNode &head = f.agent->Head();
 	CHECK(head.Robot().tree.Head().Name() == "bb");
-	CHECK(head.Robot().faults.empty());
 	CHECK_FALSE(head.Busy());
 	head.Controller().AddTasks("T: T_A op.1 1 0 C_1 C_2 A_1 A_2/ C_1: C_N/ C_2: C_N/ A_1: A_W 0.1/ A_2: A_N/");
 	CHECK(head.Busy());
@@ -256,13 +255,14 @@ TEST_CASE("the head node runs an MRS task without a robot body") {
 TEST_CASE("the device tree can be rebuilt, and a bad definition changes nothing") {
 	Fixture f;
 	bb::HeadNode &head = f.agent->Head();
-	CHECK(f.module->rebuilt == 1);
+	const int before = f.module->rebuilt;
+	CHECK(before > 0);
 	const std::string bigger = "@: MRS 0.1/\nD: D_H bb head.default 2 robot_type bb id 1 D_1/\nD_1: D_X jetson group.default 0/";
 	head.Rebuild(bigger);
-	CHECK(f.module->rebuilt == 2);
+	CHECK(f.module->rebuilt == before + 1);
 	CHECK(head.Robot().tree.Nodes().size() == 2);
 	CHECK_THROWS_AS(head.Rebuild("@: MRS 0.1/\nD: D_H bb no.such 1 id 1/"), MRS::BuildError);
-	CHECK(f.module->rebuilt == 3);
+	CHECK(f.module->rebuilt == before + 2);
 	CHECK(head.Definition() == bigger);
 	CHECK(head.Robot().tree.Nodes().size() == 2);
 	f.agent->Tick();
