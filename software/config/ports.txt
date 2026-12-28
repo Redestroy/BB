@@ -1,0 +1,16 @@
+# The ports of BB's Jetson that the agent scans, one per line:
+#
+#   NAME TYPE STATUS ADDRESS...
+#
+# NAME and STATUS (internal, external or unused) are those in hardware/jetson-ports.md. TYPE is HDMI, CSI or USB.
+# ADDRESS is what Linux calls the port. A USB 3 connector has two: one for USB 2 devices and one for USB 3 devices.
+#
+# An internal HDMI or CSI port always has its display or camera in the tree, also when nothing is connected. What is
+# found on a USB port goes inside BB when the port is internal, and under `external` when it is not, or not listed.
+
+J4 HDMI internal HDMI-A-1
+J5 CSI  unused   csi-0
+
+# J9 and J10 follow once their Linux names are known: plug a device into each and look at the address in `bb run tree`.
+# For example, for a connector that shows up as 1-1 and 2-1:
+#   J9 USB internal 1-1 2-1

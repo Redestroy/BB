@@ -30,10 +30,15 @@ namespace {
 			char path[] = "/tmp/bb-basic-XXXXXX";
 			REQUIRE(mkdtemp(path));
 			folder = path;
-			fs::copy(std::string(BB_SOURCE_DIR) + "/config/bb.mrsd", folder);
+			for (const char *file : {"bb.mrsd", "ports.txt"})
+				fs::copy(std::string(BB_SOURCE_DIR) + "/config/" + file, folder);
 			Write("commands.conf", config);
 			if (!local.empty())
 				Write("commands.local.conf", local);
+			// A computer with only an HDMI display; see test_devices.cpp.
+			File("sys/class/drm/card0-HDMI-A-1/status", "connected\n");
+			setenv("BB_SCAN_ROOT", folder.c_str(), 1);
+			setenv("HOME", "/nowhere", 1);
 			agent = std::make_unique<bb::Agent>(folder, bb::MakeModules());
 		}
 		~Fixture() {
@@ -44,6 +49,10 @@ namespace {
 		void Write(const std::string &name, const std::string &text, fs::perms mode = fs::perms(0600)) {
 			std::ofstream(folder + "/" + name) << text;
 			fs::permissions(folder + "/" + name, mode);
+		}
+		void File(const std::string &path, const std::string &text) {
+			fs::create_directories(fs::path(folder + "/" + path).parent_path());
+			std::ofstream(folder + "/" + path) << text;
 		}
 		bool Until(const std::function<bool()> &done) {
 			const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
