@@ -207,23 +207,25 @@ TEST_CASE_FIXTURE(Fixture, "scan reports and applies what changed") {
 	CHECK(Run("scan").message == "no changes");
 }
 
-TEST_CASE_FIXTURE(Fixture, "a scan during a task changes the tree when the tasks are done") {
+TEST_CASE_FIXTURE(Fixture, "a scan during a task set changes the tree when the set is done") {
+	const std::string task = " 1 0 C_1 C_2 A_1 A_2/ C_1: C_N/ C_2: C_N/ A_1: A_W 0.05/ A_2: A_N/\n";
+	File("config/tasks/two.mrst", "@: MRS 0.1/\nT: T_A op.1" + task + "T: T_A op.2" + task);
 	Start();
+	REQUIRE(Run("task load tasks/two.mrst").ok);
+	REQUIRE(Run("task start").ok);
+	agent->Tick();
 	Keyboard("1-2");
-	auto &head = agent->Head();
-	head.Controller().AddTasks("T: T_A op.1 1 0 C_1 C_2 A_1 A_2/ C_1: C_N/ C_2: C_N/ A_1: A_W 0.05/ A_2: A_N/");
 	const std::size_t before = agent->State().devices.size();
 	CHECK(Run("scan").message == "1 change; the tree is updated when no task is active");
-	CHECK(agent->State().devices.size() == before);
-	agent->State().task.state = bb::TaskState::RUNNING; // as the task module does until it has read the last result
-	while (head.Busy())
+	const bb::TaskStatus &tasks = agent->State().task;
+	while (tasks.state != bb::TaskState::STOPPED) { // also between the two tasks
+		CHECK(agent->State().devices.size() == before);
 		agent->Tick();
-	agent->Tick();
-	CHECK(agent->State().devices.size() == before);
-	agent->State().task.state = bb::TaskState::STOPPED;
+	}
 	agent->Tick();
 	CHECK(agent->State().devices.size() == before + 2);
 	CHECK(agent->State().devices.back().name == "keyboard"); // under `external`
+	CHECK(tasks.succeeded == 2);
 	CHECK(agent->State().fault.empty());
 }
 
