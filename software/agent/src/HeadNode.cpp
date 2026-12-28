@@ -1,0 +1,85 @@
+#include "bb/HeadNode.h"
+
+#include <chrono>
+#include <stdexcept>
+
+namespace bb {
+	double LocalPlatform::Now() {
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	}
+	double LocalPlatform::Time() const {
+		return Now() - start_;
+	}
+
+	std::vector<MRS::Port::PortInfo> LocalPlatform::Scan() {
+		std::vector<MRS::Port::PortInfo> ports;
+		for (const auto &provider : providers_)
+			for (auto &port : provider->Scan())
+				ports.push_back(std::move(port));
+		return ports;
+	}
+
+	std::unique_ptr<MRS::Port::Port> LocalPlatform::Open(const MRS::Port::PortAssignment &assignment) {
+		for (const auto &provider : providers_) {
+			if (!provider->Offers(assignment.type))
+				continue;
+			if (auto port = provider->Open(assignment))
+				return port;
+		}
+		return nullptr;
+	}
+
+	std::vector<MRS::Port::PortType> LocalPlatform::PortTypes() const {
+		using MRS::Port::PortType;
+		// The built-in types stay on the list without a provider: a node that needs one is then a fault, not a bad
+		// definition.
+		std::vector<PortType> types{PortType::GPIO, PortType::PWM, PortType::ADC, PortType::UART,    PortType::I2C, PortType::SPI,
+		                            PortType::CAN,  PortType::UDP, PortType::TCP, PortType::MAVLINK, PortType::SIM};
+		for (const auto &provider : providers_)
+			for (const PortType &type : provider->PortTypes())
+				types.push_back(type);
+		return types;
+	}
+
+	HeadNode::HeadNode() {
+		MRS::Device::RegisterBaseDevices(devices_);
+	}
+
+	bool HeadNode::Busy() const {
+		return controller_ && !controller_->Idle();
+	}
+
+	void HeadNode::Rebuild(const std::string &definition) {
+		if (Busy())
+			throw std::logic_error("the device tree cannot change while a task is active");
+		// The old tree goes first: it may hold ports that the new one opens.
+		controller_.reset();
+		robot_.reset();
+		try {
+			Build(definition);
+		} catch (...) {
+			if (!definition_.empty()) {
+				Build(definition_);
+				if (rebuilt_)
+					rebuilt_();
+			}
+			throw;
+		}
+		definition_ = definition;
+		if (rebuilt_)
+			rebuilt_();
+	}
+
+	void HeadNode::Build(const std::string &definition) {
+		auto robot = std::make_unique<MRS::Device::Robot>(MRS::Device::BuildRobot(definition, devices_, platform_));
+		MRS::Robot::ControllerConfig config;
+		config.robot = "bb";
+		controller_ = std::make_unique<MRS::Robot::RobotController>(*robot, MRS::Task::BehaviourLibrary(), functions_, config);
+		robot_ = std::move(robot);
+	}
+
+	void HeadNode::Tick() {
+		if (controller_)
+			controller_->Tick(platform_.Time());
+	}
+} // namespace bb

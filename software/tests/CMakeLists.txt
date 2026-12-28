@@ -1,0 +1,6 @@
+bb_add_test(test_client test_client.cpp bb_client)
+bb_add_test(test_agent test_agent.cpp bb_modules)
+bb_add_test(test_programs test_programs.cpp bb_client)
+if(TARGET test_programs)
+	add_dependencies(test_programs bb bb-agent)
+endif()

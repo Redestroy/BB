@@ -1,0 +1,47 @@
+#pragma once
+// Runs command lines from any source: the socket now; tasks and the network later.
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "bb/Command.h"
+#include "bb/Status.h"
+
+namespace bb {
+	class CommandRunner {
+	  public:
+		using Done = std::function<void(const Result &result)>;
+
+		// Reports into status.running and status.last_command.
+		CommandRunner(const CommandRegistry &commands, Status &status) : commands_(commands), status_(status) {}
+
+		// Starts a command line and returns its id. `done` is called exactly once: before Run returns for a command
+		// that ends at once, else from a later Poll or Cancel. Never throws for a bad line; that is an error result.
+		std::uint64_t Run(const std::string &line, Source source, Print print, Done done);
+		// Stops a running command, which then ends with the error "cancelled". False when it has already ended.
+		bool Cancel(std::uint64_t id);
+		void CancelAll();
+
+		void Poll();
+
+	  private:
+		struct Running {
+			std::string line;
+			Source source;
+			bool query;
+			Print print;
+			Done done;
+			std::shared_ptr<Job> job; // shared so that a job can be cancelled from inside its own Poll
+		};
+		void Finish(std::uint64_t id, const Result &result);
+		void Report(const std::string &line, Source source, bool query, const Result &result);
+		void UpdateRunning();
+
+		const CommandRegistry &commands_;
+		Status &status_;
+		std::map<std::uint64_t, Running> running_;
+		std::uint64_t next_id_ = 1;
+	};
+} // namespace bb

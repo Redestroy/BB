@@ -1,0 +1,45 @@
+#pragma once
+// The BB agent: one background process that takes commands, runs tasks on the MRS head node and keeps the status.
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "bb/Command.h"
+#include "bb/CommandRunner.h"
+#include "bb/HeadNode.h"
+#include "bb/Module.h"
+#include "bb/Status.h"
+
+namespace bb {
+	class Agent {
+	  public:
+		// Sets up and starts the modules on the device tree in <config_dir>/bb.mrsd. Throws when any of it fails.
+		Agent(std::string config_dir, std::vector<std::unique_ptr<Module>> modules);
+		~Agent();
+		Agent(const Agent &) = delete;
+		Agent &operator=(const Agent &) = delete;
+
+		CommandRegistry &Commands() { return commands_; }
+		CommandRunner &Runner() { return runner_; }
+		HeadNode &Head() { return head_; }
+		// The live status record. Status.h says which module writes what.
+		Status &State() { return status_; }
+
+		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
+		// does not know the folder a command was typed in.
+		std::string Path(const std::string &path) const;
+		// The whole file. Throws std::runtime_error.
+		std::string ReadFile(const std::string &path) const;
+
+		// One round of work: the robot controller, the running commands, then the modules.
+		void Tick();
+
+	  private:
+		std::string config_dir_;
+		Status status_;
+		CommandRegistry commands_;
+		HeadNode head_;
+		std::vector<std::unique_ptr<Module>> modules_;
+		CommandRunner runner_; // after modules_, so that jobs end before the module that made them
+	};
+} // namespace bb

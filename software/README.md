@@ -1,3 +1,98 @@
-# Software
+# BB software
 
-Binaries for BB. Subfolders will be added as the software structure develops.
+The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
+
+So far there are two commands, `help` and `status`. The device tree, tasks, the display and the other commands come next.
+
+## Build and run
+
+You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build.
+
+```sh
+software/tools/build.sh          # builds into software/build and runs the tests
+software/build/bin/bb-agent      # the agent; keep it running
+software/build/bin/bb run help   # in another terminal, as the same user
+```
+
+- `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
+- MRS is not part of this repository. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
+- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent` and `share/bb/`.
+
+## Folders
+
+| Folder | Contents |
+| --- | --- |
+| [`agent/`](agent/) | The agent. `src/` is its core, `commands/` and `tasks/` hold modules |
+| [`devices/`](devices/) | The module for the port scan and the MRS device tree |
+| [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
+| [`display/`](display/) | The display program |
+| [`config/`](config/) | What the agent reads when it runs |
+| [`tests/`](tests/) | Tests |
+| [`tools/`](tools/) | Build scripts |
+
+## How it works
+
+```
+bb run, display  --local socket-->  SocketServer -> CommandRunner -> Command
+                                                         ^             |
+                                    task steps ----------+             v
+                                                          modules, HeadNode (MRS), Status
+```
+
+The agent has one thread, which goes round about 20 times a second. Each round it ticks the MRS robot controller, then the running commands, then every module. Nothing needs a lock, and nothing may block. Work that takes long is a job: usually another program, started with `StartProcess`.
+
+Commands come in only through a local socket that the agent's own user can open. There is no network port.
+
+## Interfaces
+
+Each header explains its own part. These are the ones that parts of BB share:
+
+| Header | What it is for |
+| --- | --- |
+| [`Command.h`](agent/include/bb/Command.h) | What a command is, its result, and jobs for commands that take time |
+| [`Module.h`](agent/include/bb/Module.h) | A part of the agent: where it adds commands and does its work |
+| [`Agent.h`](agent/include/bb/Agent.h) | What a module can reach: commands, the runner, the head node, the status, config files |
+| [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
+| [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
+| [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
+| [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
+| [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
+| [`Protocol.h`](client/include/bb/Protocol.h) | The text that goes over the socket |
+
+### Adding a command
+
+Add it in the `Setup` of the module it belongs to. It then shows up in `help` and works from every input:
+
+```cpp
+void Setup(Agent& agent) override {
+	agent.Commands().Add({"greet", "NAME", "says hello", [](const Call& call) -> Outcome {
+		if (call.args.size() != 1) return Result::Error("usage: greet NAME");
+		call.print("hello " + call.args[0]);
+		return Result::Ok();
+	}});
+}
+```
+
+A command that runs a program returns `StartProcess({{"aplay", file}})` instead of a result. `bb run` then waits for it, prints its output and gets its result. Ctrl-C stops it.
+
+A name can have several words, such as `task load`.
+
+### Where new work goes
+
+Each part has its own folder with its own `CMakeLists.txt`, so that parts can be built side by side without editing the same files.
+
+| Part | Files | Writes |
+| --- | --- | --- |
+| Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
+| Tasks: `task ...` | `agent/tasks/`, `tests/test_tasks.cpp` | `Status::task`, the tasks on `HeadNode::Controller` |
+| Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp` | `Status::message` |
+| Display | `display/`, `tests/test_display.cpp` | Nothing: it is a client |
+
+A test program gets one line in the `CMakeLists.txt` of the part it tests, for example `bb_add_test(test_tasks test_tasks.cpp bb_modules)`.
+
+Notes for these parts:
+
+- **Task selection:** the MRS robot controller runs its list in the order it was given. To choose with another algorithm, keep the waiting tasks in the task module and hand the controller one at a time. `Status::task.selection` names the algorithm.
+- **Display:** `Status` holds data, not layout, so a text display and a graphical one can use the same record.
+- **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed. Use `Agent::Path`.
+- **Start at boot:** the agent and `bb run` must run as the same user, or as root with `BB_SOCKET` set to the agent's socket.
