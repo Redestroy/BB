@@ -10,7 +10,13 @@ BB is a head node without a body of its own. It is based on a Jetson Nano, is ex
 - **Robot body:** any platform that connects to BB over a supported interface.
 - **Overseer:** a supervisor server for physical robots, developed as a separate project.
 
-BB is intended to use the MRS library and generally follow its paradigm, departing from it where needed.
+## MRS library
+
+BB is intended to use [MRS](https://github.com/Redestroy/MRS/tree/spatial-3d), a C++ library for multi-robot systems, and generally follow its paradigm, departing from it where needed. The current library is [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs) on the `spatial-3d` branch.
+
+In MRS, a robot is a tree of devices with a head node at its root. Devices reach the hardware through typed ports and declare what they can do. The head node runs the robot controller, which carries out tasks using those capabilities. Robots exchange tasks and state as text messages, and each robot can choose its own tasks from a shared pool.
+
+BB is meant to fill the head node role for the robot body it is connected to.
 
 ## Repository structure
 
