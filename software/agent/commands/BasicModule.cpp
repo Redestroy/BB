@@ -1,4 +1,4 @@
-// show, exec and api. play comes next.
+// show, play, exec and api.
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -55,6 +55,38 @@ namespace bb {
 			for (const auto &[name, entry] : entries)
 				print(entry.help.empty() ? name : name + std::string(width + 2 - name.size(), ' ') + entry.help);
 			return Result::Ok();
+		}
+
+		Outcome Play(Agent &agent, const Call &call) {
+			std::vector<std::string> args = call.args;
+			const std::string device = TakeDevice(args);
+			if (args.size() != 1)
+				return Result::Error("usage: play [--on SPEAKER] FILE");
+			const std::string file = agent.Path(args[0]);
+			struct stat info;
+			if (stat(file.c_str(), &info) != 0)
+				return Result::Error("cannot play " + file + ": " + std::strerror(errno));
+			if (!S_ISREG(info.st_mode))
+				return Result::Error("cannot play " + file + ": not a file");
+
+			const CommandConfig config = ReadCommandConfig(agent);
+			const std::string name = file.substr(file.rfind('/') + 1);
+			const std::size_t dot = name.rfind('.');
+			std::string type = dot == std::string::npos ? "" : name.substr(dot + 1);
+			for (char &c : type)
+				c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+			const auto player = config.players.find(type);
+			if (player == config.players.end()) {
+				std::string types;
+				for (const auto &entry : config.players)
+					types += (types.empty() ? "" : ", ") + entry.first;
+				return Result::Error("no player for " + name + "; commands.conf has: " + types);
+			}
+			const std::string speaker = FindDevice<SpeakerNode>(agent.Head(), device).AlsaDevice();
+			std::vector<std::string> run = player->second;
+			for (std::string &word : run)
+				word = word == "{file}" ? file : word == "{device}" ? speaker : word;
+			return StartProcess({run});
 		}
 
 		Outcome Exec(Agent &agent, const Call &call) {
@@ -216,6 +248,7 @@ namespace bb {
 				};
 				add("show", "[--on DISPLAY] [TEXT]", "shows text on a display, '\\n' starts a new line; without TEXT, clears it",
 				    Show);
+				add("play", "[--on SPEAKER] FILE", "plays an audio file", Play);
 				add("exec", "[NAME] [ARGUMENT ...]", "runs a program from commands.conf; without NAME, lists them", Exec);
 				add("api", "[NAME] [FIELD=VALUE ...]", "calls an API from commands.conf; without NAME, lists them", Api);
 			}

@@ -6,7 +6,7 @@ The BB agent: a background process that takes commands and runs them. It is writ
 
 ## Build and run
 
-You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build. The command `api` and its tests also need `curl` 7.55 or newer, the package `curl` on Ubuntu.
+You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build. The command `api` and its tests also need `curl` 7.55 or newer, the package `curl` on Ubuntu. The command `play` needs the packages `alsa-utils` for wav files and `mpg123` for mp3 files.
 
 ```sh
 software/tools/build.sh          # builds into software/build and runs the tests

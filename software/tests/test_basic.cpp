@@ -1,4 +1,4 @@
-// show, exec and api, with a configuration of their own. The API calls go to a server in this process.
+// show, play, exec and api, with a configuration of their own. The API calls go to a server in this process.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
@@ -184,6 +184,37 @@ TEST_CASE("show puts text on a display") {
 	f.File("sys/class/drm/card0-HDMI-A-1/status", "disconnected\n");
 	CHECK(f.Run("scan").ok);
 	CHECK(f.Error("show hello") == "display 'display' is not connected");
+}
+
+TEST_CASE("play starts the player for the type of file on a speaker") {
+	Fixture f("[player wav]\nrun = printf '%s\\n' {device} {file}\n[player raw]\nrun = cat {file}\n");
+	f.Write("a b.WAV", "x");
+	f.Write("a.ogg", "x");
+	CHECK(f.Error("play 'a b.WAV'") == "no speaker found");
+	// Sound in the HDMI display, which is the default, and a USB speaker.
+	f.File("proc/asound/card0/eld#0.3", "sad_count 1\n");
+	f.File("proc/asound/card0/pcm3p/info", "");
+	const std::string usb = "sys/bus/usb/devices/1-2/";
+	f.File(usb + "idVendor", "0d8c\n");
+	f.File(usb + "idProduct", "0014\n");
+	f.File(usb + "bDeviceClass", "00\n");
+	f.File(usb + "1-2:1.0/bInterfaceClass", "01\n");
+	f.File(usb + "1-2:1.0/bInterfaceSubClass", "01\n");
+	f.File(usb + "1-2:1.0/bInterfaceProtocol", "00\n");
+	f.File(usb + "1-2:1.0/sound/card1/number", "\n");
+	f.File("proc/asound/card1/pcm0p/info", "");
+	CHECK(f.Run("scan").ok);
+	CHECK(f.Run("play 'a b.WAV'").ok);
+	CHECK(f.lines == Lines{"default", f.folder + "/a b.WAV"});
+	CHECK(f.Run("play --on speaker_2 '" + f.folder + "/a b.WAV'").ok);
+	CHECK(f.lines == Lines{"plughw:1,0", f.folder + "/a b.WAV"});
+	CHECK(Contains(f.Error("play --on horn 'a b.WAV'"), "no speaker 'horn'"));
+	CHECK(f.Error("play a.ogg") == "no player for a.ogg; commands.conf has: raw, wav");
+	CHECK(Contains(f.Error("play missing.wav"), "No such file"));
+	CHECK(Contains(f.Error("play ."), "not a file"));
+	CHECK(Contains(f.Error("play"), "usage"));
+	f.Write("commands.conf", "[player wav]\nrun = aplay\n");
+	CHECK(Contains(f.Error("play 'a b.WAV'"), "needs a run setting with {file}"));
 }
 
 TEST_CASE("exec runs only what the configuration names") {

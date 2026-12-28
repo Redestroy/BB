@@ -1,6 +1,6 @@
 #include "CommandConfig.h"
 
-#include <cctype>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -123,6 +123,14 @@ namespace bb {
 			std::string kind, name, rest;
 			words >> kind >> name >> rest;
 			if (!name.empty() && rest.empty()) {
+				if (kind == "player") {
+					std::vector<std::string> &run = config.players[name] = {};
+					return [&](const std::string &key, const std::string &value) {
+						if (key != "run")
+							UnknownKey(key);
+						run = CommandWords(value);
+					};
+				}
 				if (kind == "program") {
 					ProgramConfig &program = config.programs[name] = {};
 					return [&](const std::string &key, const std::string &value) { SetProgram(agent, program, key, value); };
@@ -132,7 +140,7 @@ namespace bb {
 					return [&](const std::string &key, const std::string &value) { SetApi(api, key, value); };
 				}
 			}
-			throw std::runtime_error("a section is [program NAME] or [api NAME]");
+			throw std::runtime_error("a section is [player TYPE], [program NAME] or [api NAME]");
 		}
 
 		void ReadInto(const Agent &agent, CommandConfig &config, const std::string &file) {
@@ -172,6 +180,9 @@ namespace bb {
 		const std::string local = "commands.local.conf";
 		if (std::filesystem::exists(agent.Path(local)))
 			ReadInto(agent, config, local);
+		for (const auto &[type, run] : config.players)
+			if (std::find(run.begin(), run.end(), "{file}") == run.end())
+				throw std::runtime_error("[player " + type + "] needs a run setting with {file}");
 		for (const auto &[name, program] : config.programs)
 			if (program.run.empty())
 				throw std::runtime_error("[program " + name + "] has no run setting");

@@ -5,7 +5,7 @@ The agent reads these files when it runs. It finds this folder through `--config
 | File | Contents |
 | --- | --- |
 | [`bb.mrsd`](bb.mrsd) | BB's MRS device tree without anything connected ([format](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/04_Devices_and_Ports.md)) |
-| [`commands.conf`](commands.conf) | What the commands `exec` and `api` may use |
+| [`commands.conf`](commands.conf) | What the commands `play`, `exec` and `api` may use |
 | `commands.local.conf` | Your own additions to `commands.conf`. Git ignores it |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
@@ -14,9 +14,12 @@ This repository is public: no keys, addresses or serial numbers here.
 
 ## commands.conf
 
-`exec` and `api` only do what these files name. A section in `commands.local.conf` replaces the one with the same name in `commands.conf`. Both are read again for every command, so a change needs no restart. A `#` starts a comment line.
+`play`, `exec` and `api` only use what these files name. A section in `commands.local.conf` replaces the one with the same name in `commands.conf`. Both are read again for every command, so a change needs no restart. A `#` starts a comment line.
 
 ```ini
+[player ogg]
+run = ogg123 -q -d alsa -o dev:{device} {file}
+
 [program backup]
 run = ./backup.sh "/data/my files"
 folder = /data
@@ -30,6 +33,8 @@ help = the weather in CITY
 ```
 
 Then `bb run exec backup` runs the program, `bb run api weather city=Riga` calls the API, and `bb run exec` and `bb run api` list what there is.
+
+A player is the program for audio files with that ending, in lower case. In its `run`, the word `{file}` becomes the file and `{device}` the ALSA name of the speaker.
 
 | Setting of a program | Meaning |
 | --- | --- |
