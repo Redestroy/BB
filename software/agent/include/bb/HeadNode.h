@@ -1,0 +1,70 @@
+#pragma once
+// BB as an MRS robot: the device tree and the robot controller that runs tasks on it.
+//
+// MRS fixes a tree once it is built, so a change of devices means Rebuild. That replaces the robot and its
+// controller: never keep a reference to either across ticks, or renew it in Module::OnHeadRebuilt.
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <mrs/BuildError.h>
+#include <mrs/device/DeviceRegistry.h>
+#include <mrs/device/Robot.h>
+#include <mrs/robot/RobotController.h>
+
+namespace bb {
+	// The Jetson as an MRS platform. Its ports come from the providers modules add; it has none of its own.
+	class LocalPlatform : public MRS::Port::IPlatform {
+	  public:
+		// A source of ports, for example a USB scanner. PortTypes() must name its types if they are not built into MRS.
+		void AddProvider(std::unique_ptr<MRS::Port::IPortProvider> provider) { providers_.push_back(std::move(provider)); }
+
+		std::vector<MRS::Port::PortInfo> Scan() override;
+		std::unique_ptr<MRS::Port::Port> Open(const MRS::Port::PortAssignment &assignment) override;
+		std::vector<MRS::Port::PortType> PortTypes() const override;
+		double Time() const override; // s since the agent started
+		bool Step() override { return true; }
+
+	  private:
+		std::vector<std::unique_ptr<MRS::Port::IPortProvider>> providers_;
+		const double start_ = Now();
+		static double Now();
+	};
+
+	class HeadNode {
+	  public:
+		HeadNode();
+
+		// For Module::Setup: the device classes and ports that a definition can use.
+		MRS::Device::DeviceRegistry &Devices() { return devices_; }
+		LocalPlatform &Platform() { return platform_; }
+
+		// Replaces the tree with the one in `definition` (.mrsd text, MRS spec 04). The head node in it needs a parameter
+		// `id` of at least 1. Throws MRS::BuildError for a bad definition, and keeps the tree it had. Throws
+		// std::logic_error while Busy().
+		void Rebuild(const std::string &definition);
+		// A task is on the controller, so the tree has to stay. Paused tasks count.
+		bool Busy() const;
+		const std::string &Definition() const { return definition_; }
+
+		// Valid until the next Rebuild.
+		MRS::Device::Robot &Robot() { return *robot_; }
+		MRS::Robot::RobotController &Controller() { return *controller_; }
+
+		// For the agent.
+		void SetRebuiltCallback(std::function<void()> f) { rebuilt_ = std::move(f); }
+		void Tick();
+
+	  private:
+		void Build(const std::string &definition);
+
+		MRS::Device::DeviceRegistry devices_;
+		LocalPlatform platform_;
+		MRS::Task::FunctionRegistry functions_;
+		std::string definition_;
+		std::unique_ptr<MRS::Device::Robot> robot_;
+		std::unique_ptr<MRS::Robot::RobotController> controller_; // refers to *robot_
+		std::function<void()> rebuilt_;
+	};
+} // namespace bb

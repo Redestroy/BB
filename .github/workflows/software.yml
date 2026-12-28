@@ -1,0 +1,28 @@
+name: software
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'software/**'
+      - '.github/workflows/software.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # GCC 11, as on the Jetson Nano; the arm runner has the Nano's kind of processor.
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build and test
+        run: software/tools/build.sh -DBB_WARNINGS_AS_ERRORS=ON
+        env:
+          BB_JOBS: 4

@@ -23,11 +23,11 @@ BB is meant to fill the head node role for the robot body it is connected to.
 | Folder | Contents |
 | --- | --- |
 | [`hardware/`](hardware/) | CAD files and electronics |
-| [`software/`](software/) | Binaries, with subfolders added as the software structure develops |
+| [`software/`](software/) | The BB agent, its command line, and how to build them |
 
 ## Status
 
-BB is in early development. There are no implementations yet, and documentation will be added as parts are implemented.
+BB is in early development. The [agent](software/) runs and answers `bb run help` and `bb run status`. The device tree, tasks and the display are not implemented yet. Documentation is added as parts are implemented.
 
 ## License
 

@@ -1,0 +1,23 @@
+#pragma once
+// A job that runs an external program: a binary, an audio player, a download.
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "bb/Command.h"
+
+namespace bb {
+	struct ProcessSpec {
+		std::vector<std::string> args; // the program, then its arguments; no shell is involved
+		std::string directory;         // working directory, or empty for the agent's
+		double timeout = 0.0;          // s; 0 for none
+	};
+
+	// Starts the program and prints its output and error lines as they come. The result is ok when it exits with 0.
+	// Cancelling the job, a timeout and the end of the agent stop the program and its children: SIGTERM, then SIGKILL
+	// two seconds later. Throws std::runtime_error when the program cannot be started.
+	std::unique_ptr<Job> StartProcess(const ProcessSpec &spec);
+
+	// For the agent's loop. Follows up on stopped programs; with `wait`, until all of them are gone.
+	void ReapProcesses(bool wait = false);
+} // namespace bb

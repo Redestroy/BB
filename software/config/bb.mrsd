@@ -1,0 +1,7 @@
+# BB's own MRS device tree (MRS spec 04): the head node and the Jetson, with no robot body.
+# The agent builds this at startup. The device module replaces it with a tree of what it finds: the parts
+# inside BB go under `jetson`.
+@: MRS 0.1/
+
+D: D_H bb head.default 3 robot_type bb role head id 1 D_1/
+D_1: D_X jetson group.default 0/

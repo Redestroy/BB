@@ -1,0 +1,81 @@
+// help and status.
+#include <algorithm>
+
+#include "bb/Agent.h"
+#include "bb/Modules.h"
+
+namespace bb {
+	namespace {
+		std::string Synopsis(const Command &c) {
+			return c.usage.empty() ? c.name : c.name + " " + c.usage;
+		}
+
+		class CoreModule : public Module {
+		  public:
+			void Setup(Agent &agent) override {
+				agent.Commands().Add(
+				    {"help", "[COMMAND]", "lists the commands", [&agent](const Call &c) { return Help(agent, c); }, true});
+				agent.Commands().Add({"status", "[raw]", "what BB is doing; raw is for programs",
+				                      [&agent](const Call &c) { return ShowStatus(agent, c); }, true});
+			}
+
+		  private:
+			static Outcome Help(Agent &agent, const Call &call) {
+				std::string wanted;
+				for (const std::string &word : call.args)
+					wanted += (wanted.empty() ? "" : " ") + word;
+				std::size_t width = 0;
+				std::vector<const Command *> found;
+				for (const auto &[name, command] : agent.Commands().All()) {
+					// "help task" lists every command that starts with the word "task".
+					if (!wanted.empty() && name != wanted && name.compare(0, wanted.size() + 1, wanted + " ") != 0)
+						continue;
+					found.push_back(&command);
+					width = std::max(width, Synopsis(command).size());
+				}
+				if (found.empty())
+					return Result::Error("unknown command '" + wanted + "'");
+				for (const Command *command : found) {
+					std::string line = Synopsis(*command);
+					line.resize(width + 2, ' ');
+					call.print(line + command->help);
+				}
+				return Result::Ok();
+			}
+
+			static Outcome ShowStatus(Agent &agent, const Call &call) {
+				const Status &s = agent.State();
+				if (call.args.size() == 1 && call.args[0] == "raw") {
+					for (const std::string &line : WriteStatus(s))
+						call.print(line);
+					return Result::Ok();
+				}
+				if (!call.args.empty())
+					return Result::Error("usage: status [raw]");
+				call.print(std::string("agent:   ") + Name(s.state) + ", version " + s.version + ", up " +
+				           std::to_string(static_cast<long>(s.uptime)) + " s");
+				if (!s.fault.empty())
+					call.print("fault:   " + s.fault);
+				std::size_t faults = 0;
+				for (const DeviceStatus &d : s.devices)
+					faults += !d.available;
+				call.print("devices: " + std::to_string(s.devices.size()) +
+				           (faults ? ", " + std::to_string(faults) + " not available" : ""));
+				std::string task = std::string("task:    ") + Name(s.task.state);
+				for (std::size_t i = 0; i < s.task.path.size(); ++i)
+					task += (i ? " > " : ", ") + s.task.path[i];
+				call.print(task);
+				for (const std::string &line : s.running)
+					call.print("running: " + line);
+				if (!s.last_command.line.empty())
+					call.print("last:    " + s.last_command.line + ": " + (s.last_command.ok ? "ok" : "error") +
+					           (s.last_command.message.empty() ? "" : ", " + s.last_command.message));
+				return Result::Ok();
+			}
+		};
+	} // namespace
+
+	std::unique_ptr<Module> MakeCoreModule() {
+		return std::make_unique<CoreModule>();
+	}
+} // namespace bb
