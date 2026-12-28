@@ -1,0 +1,37 @@
+# Three tasks that only wait, to try out the task commands. No device is needed.
+# Format: MRS specs 01 (text), 02 (actions) and 03 (tasks).
+@: MRS 0.1/
+
+# One task with two steps.
+T: T_A demo.1 1 0 C_1 C_2 A_1..3/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 2/
+A_2: A_W 3/
+A_3: A_N/
+
+# Two subtasks, one after the other: demo.2.1 and demo.2.2.
+T: T_S demo.2 1 0 C_1 C_2 T_1 T_2/
+C_1: C_N/
+C_2: C_N/
+T_1: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 3/
+A_2: A_N/
+T_2: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 3/
+A_2: A_N/
+
+# Repeats a wait of 1 s until 4 s have passed.
+T: T_B demo.3 1 0 C_1 C_2 C_3 T_1/
+C_1: C_N/
+C_2: C_N/
+C_3: C_W 4/
+T_1: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 1/
+A_2: A_N/
