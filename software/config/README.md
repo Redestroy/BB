@@ -7,6 +7,7 @@ The agent reads these files when it runs. It finds this folder through `--config
 | [`bb.mrsd`](bb.mrsd) | BB's MRS device tree without anything connected ([format](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/04_Devices_and_Ports.md)) |
 | [`commands.conf`](commands.conf) | What the commands `exec` and `api` may use |
 | `commands.local.conf` | Your own additions to `commands.conf`. Git ignores it |
+| [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
 
 This repository is public: no keys, addresses or serial numbers here.
 

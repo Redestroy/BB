@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-So far the commands are `help`, `status`, `exec` (run a program) and `api` (call an API). The device tree, tasks, the display and more commands come next.
+`bb run help` lists the commands. The display program comes next.
 
 ## Build and run
 
@@ -53,6 +53,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Module.h`](agent/include/bb/Module.h) | A part of the agent: where it adds commands and does its work |
 | [`Agent.h`](agent/include/bb/Agent.h) | What a module can reach: commands, the runner, the head node, the status, config files |
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
+| [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
