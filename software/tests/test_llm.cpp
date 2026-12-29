@@ -20,7 +20,7 @@
 
 namespace {
 	namespace fs = std::filesystem;
-	using Json = nlohmann::json;
+	using Json = nlohmann::ordered_json;
 	using Lines = std::vector<std::string>;
 
 	bool Contains(const std::string &text, const std::string &part) {
@@ -192,11 +192,11 @@ TEST_CASE("text becomes commands, which run in order") {
 	CHECK(std::find(names.begin(), names.end(), "do") == names.end());
 	const std::string system = model.System();
 	CHECK(Contains(system, "\nemote [FACE]: shows a face"));
-	CHECK(Contains(system, "\nFACE: idle, "));
-	CHECK(Contains(system, "\naudio FILE: assets/sounds/bell.wav\n"));
-	CHECK(Contains(system, "\ntask FILE: tasks/demo.mrst\n"));
-	CHECK(Contains(system, "\nprogram NAME: disk (free space), slow\n"));
-	CHECK(Contains(system, "\nDISPLAY: "));
+	CHECK(Contains(system, ". FACE is one of: idle, "));
+	CHECK(Contains(system, "\nplay FILE: plays an audio file. FILE is one of: assets/sounds/bell.wav\n"));
+	CHECK(Contains(system, ". FILE is one of: tasks/demo.mrst\n"));
+	CHECK(Contains(system, ". NAME is one of: disk (free space), slow\n"));
+	CHECK(Contains(system, "\nshow [TEXT]: ")); // no choice with one display
 }
 
 TEST_CASE("a series stops at the first command that fails") {
@@ -298,8 +298,7 @@ TEST_CASE("a model that is off, or has no usable answer, is passed over") {
 		Fixture f(Backend("pc", kOff) + rest);
 		CHECK(f.Run("do be serious").ok);
 		CHECK(f.Emote() == "serious");
-		// It is not private, so it learns no device names, and needs no check.
-		CHECK_FALSE(Contains(second.System(), "DISPLAY:"));
+		// It is not private, so it needs no check.
 		CHECK(second.checks == 0);
 		return;
 	}
@@ -394,4 +393,27 @@ TEST_CASE("local settings win, and thinking can be turned off") {
 	CHECK(model.Last()["reasoning_effort"] == "none");
 	CHECK_FALSE(Contains(model.System(), "emote"));
 	CHECK(Contains(model.System(), "\ntree: ")); // the other level is as before
+}
+
+TEST_CASE("only a private backend learns the names of devices") {
+	std::istringstream lines("text\tx\ncommand\tshow\t[--on DISPLAY] [TEXT]\tshows text\nprivate\tshow\tDISPLAY\tdesk\tdoor\n"
+	                         "backend\ta\thttp://a\tm\t\t30\tcloud\n");
+	const bb::llm::Request request = bb::llm::ReadRequest(lines);
+	CHECK(Contains(bb::llm::MakePrompt(request, true).system,
+	               "\nshow [--on DISPLAY] [TEXT]: shows text. DISPLAY is one of: desk, door\n"));
+	const std::string system = bb::llm::MakePrompt(request, false).system;
+	CHECK(Contains(system, "\nshow [TEXT]: shows text\n"));
+	CHECK_FALSE(Contains(system, "door"));
+	// Examples use only commands that are there.
+	CHECK(Contains(system, "good luck"));
+	CHECK_FALSE(Contains(system, "emote"));
+}
+
+TEST_CASE("the trial uses what BB tells the model") {
+	const std::string folder = std::string(BB_SOURCE_DIR) + "/llm/trial/";
+	std::ifstream request(folder + "request.txt"), prompt(folder + "prompt.json");
+	std::ostringstream expected;
+	expected << prompt.rdbuf();
+	INFO("run in software/llm/trial: bb-llm --prompt < request.txt > prompt.json");
+	CHECK(bb::llm::ShowPrompt(bb::llm::ReadRequest(request)) == expected.str());
 }

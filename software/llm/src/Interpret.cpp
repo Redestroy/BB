@@ -9,7 +9,8 @@
 
 namespace bb::llm {
 	namespace {
-		using Json = nlohmann::json;
+		using Json =
+		    nlohmann::ordered_json; // models write the fields in the order of the schema, and should decide on the kind first
 
 		// One field of a line in the answer to the agent.
 		std::string Field(const std::string &text) {
@@ -18,35 +19,61 @@ namespace bb::llm {
 			return field;
 		}
 
-		// Tried out with software/llm/trial, which has the same text; change both.
+		// trial/ has test phrases for this, and prompt.json there is what comes out of it.
 		constexpr const char *kTask =
 		    "You turn what a person says to the robot BB into BB commands. Reply with JSON only.\n"
-		    "kind \"commands\": the person wants something the commands below can do. List them in order, at most 5.\n"
-		    "kind \"question\": a general question that no command answers.\n"
-		    "kind \"unclear\": BB has no command for it, or you cannot tell what is meant. Never pick a command that only seems "
-		    "close.\n"
-		    "\"commands\" is empty unless kind is \"commands\". \"args\" holds only the arguments, as separate texts; leave out "
-		    "optional ones that were not asked for.\n";
+		    "kind \"commands\": the person wants something that the commands below can do. List them in order, at most 5.\n"
+		    "kind \"question\": a question about the world that no command answers, such as general knowledge.\n"
+		    "kind \"unclear\": the person wants something that BB has no command for, or you cannot tell what is meant. Never "
+		    "pick a command that only seems close.\n"
+		    "\"commands\" is empty unless kind is \"commands\". \"args\" holds only the values of the arguments, as separate "
+		    "texts, without the words in capitals that stand for them. Leave out arguments in [ ] that were not asked for.\n";
+
+		struct Example {
+			const char *text;
+			std::vector<std::vector<std::string>> commands;
+			const char *kind = "commands";
+		};
+		// Not phrases of the trial, which would then prove nothing.
+		const std::vector<Example> kExamples = {
+		    {"Put 'good luck' on the display", {{"show", "good luck"}}},
+		    {"Wipe the display and make a curious face", {{"show"}, {"emote", "question"}}},
+		    {"Take a break from the task", {{"task pause"}}},
+		    {"Enough, end it now", {{"task stop"}}},
+		    {"How tall is Mount Everest?", {}, "question"},
+		    {"Make me a coffee", {}, "unclear"},
+		};
 	} // namespace
 
 	Prompt MakePrompt(const Request &request, bool with_private) {
 		std::string system = std::string(kTask) + "\nCommands:\n";
 		Json names = Json::array();
 		for (const CommandInfo &command : request.commands) {
-			system += command.name + (command.usage.empty() ? "" : " " + command.usage) + ": " + command.help + "\n";
+			std::string usage = command.usage, lists;
+			for (const Names &list : request.names) {
+				if (list.command != command.name || (list.is_private && !with_private))
+					continue;
+				lists += ". " + list.word + " is one of: ";
+				for (std::size_t i = 0; i < list.names.size(); ++i)
+					lists += (i ? ", " : "") + list.names[i];
+			}
+			// A choice of device that BB cannot offer only leads to made-up names.
+			if (const std::size_t end = usage.find("] "); usage.compare(0, 6, "[--on ") == 0 && end != std::string::npos)
+				if (lists.find(". " + usage.substr(6, end - 6) + " is") == std::string::npos)
+					usage.erase(0, end + 2);
+			system += command.name + (usage.empty() ? "" : " " + usage) + ": " + command.help + lists + "\n";
 			names.push_back(command.name);
 		}
-		std::string valid;
-		for (const Names &list : request.names) {
-			if (list.is_private && !with_private)
-				continue;
-			valid += list.kind + ": ";
-			for (std::size_t i = 0; i < list.names.size(); ++i)
-				valid += (i ? ", " : "") + list.names[i];
-			valid += "\n";
+		system += "\nExamples:\n";
+		for (const Example &example : kExamples) {
+			Json commands = Json::array();
+			for (const std::vector<std::string> &command : example.commands)
+				if (std::find(names.begin(), names.end(), command[0]) != names.end())
+					commands.push_back(
+					    {{"name", command[0]}, {"args", std::vector<std::string>(command.begin() + 1, command.end())}});
+			if (commands.size() == example.commands.size())
+				system += std::string(example.text) + "\n" + Json{{"kind", example.kind}, {"commands", commands}}.dump() + "\n";
 		}
-		if (!valid.empty())
-			system += "\nValid names:\n" + valid;
 
 		const Json command = {
 		    {"type", "object"},
@@ -61,6 +88,11 @@ namespace bb::llm {
 		                     {"required", {"kind", "commands"}},
 		                     {"additionalProperties", false}};
 		return {system, request.text, schema.dump(-1, ' ', false, Json::error_handler_t::replace)};
+	}
+
+	std::string ShowPrompt(const Request &request) {
+		const Prompt prompt = MakePrompt(request, true);
+		return Json{{"system", prompt.system}, {"schema", Json::parse(prompt.schema)}}.dump(1, '\t') + "\n";
 	}
 
 	std::string ReadAnswer(const Request &request, const std::string &json) {

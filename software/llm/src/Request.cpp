@@ -18,8 +18,8 @@ namespace bb::llm {
 				request.text = fields[1];
 			else if (kind == "command" && fields.size() == 4)
 				request.commands.push_back({fields[1], fields[2], fields[3]});
-			else if ((kind == "names" || kind == "private") && fields.size() > 2)
-				request.names.push_back({fields[1], {fields.begin() + 2, fields.end()}, kind == "private"});
+			else if ((kind == "names" || kind == "private") && fields.size() > 3)
+				request.names.push_back({fields[1], fields[2], {fields.begin() + 3, fields.end()}, kind == "private"});
 			else if (kind == "backend" && fields.size() == 7)
 				request.backends.push_back(
 				    {fields[1], fields[2], fields[3], fields[4], std::stoi(fields[5]), fields[6] == "private"});

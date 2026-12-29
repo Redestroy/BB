@@ -1,7 +1,7 @@
 # The program that asks a language model. A library too, for its tests.
-add_library(bb_llm STATIC src/Backend.cpp src/Interpret.cpp src/Request.cpp)
+add_library(bb_llm STATIC src/Backend.cpp src/Http.cpp src/Interpret.cpp src/Request.cpp)
 # Large headers. Optimized fully, they need too much of the Jetson's memory to compile.
-set_source_files_properties(src/Backend.cpp src/Interpret.cpp PROPERTIES COMPILE_OPTIONS -O1)
+set_source_files_properties(src/Backend.cpp src/Http.cpp src/Interpret.cpp PROPERTIES COMPILE_OPTIONS -O1)
 target_include_directories(bb_llm PUBLIC src)
 target_link_libraries(bb_llm PRIVATE bb_options bb_client bb_httplib bb_json)
 

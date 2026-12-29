@@ -4,8 +4,8 @@
 //
 //   text <text>                                                        what the person said
 //   command <name> <usage> <help>                                      one the model may choose; one line each
-//   names <kind> <name> ...                                            names that arguments can use
-//   private <kind> <name> ...                                          the same, but only for backends that are `private`
+//   names <command> <WORD> <name> ...                                  what can stand for a word in its usage
+//   private <command> <WORD> <name> ...                                the same, but only for backends that are `private`
 //   backend <name> <url> <model> <effort> <timeout in s> <private|cloud>    asked in this order until one answers
 //
 // The answer:
@@ -23,7 +23,7 @@ namespace bb::llm {
 		std::string name, usage, help;
 	};
 	struct Names {
-		std::string kind;
+		std::string command, word;
 		std::vector<std::string> names;
 		bool is_private = false;
 	};

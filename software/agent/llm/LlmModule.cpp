@@ -96,33 +96,37 @@ namespace bb {
 		}
 
 		std::string MakeRequest(Agent &agent, const LlmConfig &config, const std::string &text) {
+			const CommandConfig settings = ReadCommandConfig(agent);
 			std::string request = "text\t" + Field(text) + "\n";
 			for (const auto &[name, level] : config.commands) {
+				if ((name == "exec" && settings.programs.empty()) || (name == "api" && settings.apis.empty()))
+					continue; // nothing to choose from
 				const Command &command = agent.Commands().All().at(name);
 				request += "command\t" + Field(name) + "\t" + Field(command.usage) + "\t" + Field(command.help) + "\n";
 			}
-			const auto add = [&](const std::string &kind, const std::string &command, const std::string &what,
+			const auto add = [&](const std::string &kind, const std::string &command, const std::string &word,
 			                     const std::vector<std::string> &names) {
 				if (names.empty() || !config.commands.count(command))
 					return;
-				request += kind + "\t" + what;
+				request += kind + "\t" + command + "\t" + word;
 				for (std::size_t i = 0; i < std::min(names.size(), kMaxNames); ++i)
 					request += "\t" + Field(names[i]);
 				request += "\n";
 			};
-			const CommandConfig commands = ReadCommandConfig(agent);
 			std::set<std::string> audio;
-			for (const auto &player : commands.players)
+			for (const auto &player : settings.players)
 				audio.insert("." + player.first);
 			if (config.commands.count("emote"))
 				add("names", "emote", "FACE", FaceNames(agent));
-			add("names", "play", "audio FILE", Files(agent, audio));
-			add("names", "task load", "task FILE", Files(agent, {".mrst"}));
-			add("names", "exec", "program NAME", Entries(commands.programs));
-			add("names", "api", "API NAME", Entries(commands.apis));
-			// What is connected to BB is nobody else's business.
-			add("private", "show", "DISPLAY", Devices<DisplayNode>(agent));
-			add("private", "play", "SPEAKER", Devices<SpeakerNode>(agent));
+			add("names", "play", "FILE", Files(agent, audio));
+			add("names", "task load", "FILE", Files(agent, {".mrst"}));
+			add("names", "exec", "NAME", Entries(settings.programs));
+			add("names", "api", "NAME", Entries(settings.apis));
+			// What is connected to BB is nobody else's business. With one device there is nothing to choose.
+			if (const auto displays = Devices<DisplayNode>(agent); displays.size() > 1)
+				add("private", "show", "DISPLAY", displays);
+			if (const auto speakers = Devices<SpeakerNode>(agent); speakers.size() > 1)
+				add("private", "play", "SPEAKER", speakers);
 			for (const std::string &name : config.command_route) {
 				const LlmBackend &backend = config.backends.at(name);
 				request += "backend\t" + Field(name) + "\t" + Field(backend.url) + "\t" + Field(backend.model) + "\t" +

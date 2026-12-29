@@ -18,34 +18,17 @@ parser.add_argument("models", nargs="+")
 parser.add_argument("--url", default="http://127.0.0.1:11434/v1")
 parser.add_argument("--effort", default="none", help="reasoning_effort, or 'default' to leave it out")
 parser.add_argument("--phrases", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "phrases.json"))
+parser.add_argument("--prompt", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompt.json"),
+                    help="what the model is told, made with: bb-llm --prompt < request.txt")
 parser.add_argument("--out", help="file for every answer, as JSON")
 options = parser.parse_args()
 
 with open(options.phrases, encoding="utf-8") as file:
     data = json.load(file)
 
-system = """You turn what a person says to the robot BB into BB commands. Reply with JSON only.
-kind "commands": the person wants something the commands below can do. List them in order, at most 5.
-kind "question": a general question that no command answers.
-kind "unclear": BB has no command for it, or you cannot tell what is meant. Never pick a command that only seems close.
-"commands" is empty unless kind is "commands". "args" holds only the arguments, as separate texts; leave out optional ones that were not asked for.
-
-Commands:
-""" + "\n".join(f"{name} {usage}: {text}".replace(" :", ":") for name, usage, text in data["commands"]) + "\n\nValid names:\n" + "\n".join(
-    f"{kind}: {', '.join(names)}" for kind, names in data["names"].items())
-
-schema = {
-    "type": "object",
-    "properties": {
-        "kind": {"type": "string", "enum": ["commands", "question", "unclear"]},
-        "commands": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"name": {"type": "string", "enum": [c[0] for c in data["commands"]]},
-                           "args": {"type": "array", "items": {"type": "string"}}},
-            "required": ["name", "args"], "additionalProperties": False}},
-    },
-    "required": ["kind", "commands"], "additionalProperties": False,
-}
+with open(options.prompt, encoding="utf-8") as file:
+    prompt = json.load(file)
+system, schema = prompt["system"], prompt["schema"]
 
 
 def plain(text):
@@ -85,7 +68,7 @@ for model in options.models:
                      "in": usage.get("prompt_tokens", 0), "out": usage.get("completion_tokens", 0)})
     report[model] = {"first_load_seconds": round(first, 1), "rows": rows}
     print(f"\n{model}: first answer with loading {first:.1f} s")
-    for language in ("en", "lv"):
+    for language in ("en", "en2", "lv"):
         part = [r for r in rows if r["language"] == language]
         times = sorted(r["seconds"] for r in part)
         print(f"  {language}: {sum(r['ok'] for r in part)} of {len(part)} right, median {statistics.median(times):.2f} s, "

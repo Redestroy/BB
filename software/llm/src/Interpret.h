@@ -9,6 +9,8 @@ namespace bb::llm {
 
 	// What the model is told, with the private names only when `with_private` is set.
 	Prompt MakePrompt(const Request &request, bool with_private);
+	// The same as JSON, for trying it out on a model.
+	std::string ShowPrompt(const Request &request);
 	// The answer as lines `kind ...` and `run ...`. Throws std::runtime_error when it is not one that was asked for.
 	std::string ReadAnswer(const Request &request, const std::string &json);
 	// Writes the lines of Request.h. False when no backend gave an answer.

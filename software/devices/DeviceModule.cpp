@@ -34,8 +34,8 @@ namespace bb {
 				ports_ = ReadPortList(agent.ReadFile("ports.txt"));
 				RegisterPartTypes(agent.Head().Devices(), [&agent](const std::string &text) { agent.State().message = text; });
 				agent.Head().Platform().AddProvider(MakePartPorts(parts_));
-				agent.Commands().Add(
-				    {"tree", "", "shows the device tree", [&agent](const Call &c) { return Tree(agent, c); }, true});
+				agent.Commands().Add({"tree", "", "shows the device tree: what is connected to BB",
+				                      [&agent](const Call &c) { return Tree(agent, c); }, true});
 				agent.Commands().Add({"scan", "", "looks for connected devices and updates the device tree",
 				                      [this, &agent](const Call &c) { return Scan(agent, c); }});
 			}
