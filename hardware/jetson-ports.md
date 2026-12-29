@@ -18,6 +18,8 @@ These connections are planned, but the ports they could use stay marked as unuse
 
 | Connection | Status it will have | Ports that could serve it |
 | --- | --- | --- |
+| Power for the internal display | Internal | Its own 5 V feed, routed separately. See [power](#internal-display-hdmi-on-j4). |
+| Touch of the internal display | Internal | J9 or J10. Only if the 2.8 inch screen is chosen. |
 | Robot body over USB | External | J9 or J10 if the Jetson is the USB host. J13 if the body is the host and the Jetson is the device. |
 | External power supply | External | J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once. |
 
@@ -29,7 +31,7 @@ These connections are planned, but the ports they could use stay marked as unuse
 | - | microSD slot | Push-push slot | Internal | System card |
 | J2 | USB-C, power only | 5 V, 3 A supply | Unused | |
 | J3 | Ethernet (RJ45) | Gigabit | Unused | |
-| J4 | HDMI | Only video output connector on the board | Internal | Display (exact model to be chosen) |
+| J4 | HDMI | Only video output connector on the board | Internal | Display, [3.2 or 2.8 inch](#internal-display-hdmi-on-j4). Not wired yet |
 | J5 | Camera connector | MIPI CSI-2 input. Cannot drive a display | Unused | |
 | J6 | 40-pin header | See [pin table](#40-pin-header-j6) | Per pin | |
 | J7 | 4-pin fan header | 5 V fans only. Not fitted on some units. See [pin table](#fan-header-j7) | Unused | |
@@ -58,7 +60,7 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 | 1 | 3.3 V | Power | - | Unused | |
 | 2 | 5 V | Power | - | Unused | |
 | 3 | I2C1_SDA | I2C | 75 | Unused | |
-| 4 | 5 V | Power | - | Unused | |
+| 4 | 5 V | Power | - | External | External SPI: 5 V supply (VCC) |
 | 5 | I2C1_SCL | I2C | 74 | Unused | |
 | 6 | GND | Ground | - | Unused | |
 | 7 | GPIO09 (audio clock) | GPIO | 216 | Unused | |
@@ -71,21 +73,21 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 | 14 | GND | Ground | - | Unused | |
 | 15 | GPIO12 | GPIO | 194 | Unused | |
 | 16 | SPI1_CS1 | GPIO | 232 | Unused | |
-| 17 | 3.3 V | Power | - | Unused | |
+| 17 | 3.3 V | Power | - | External | External SPI: 3.3 V for the backlight (LED) |
 | 18 | SPI1_CS0 | GPIO | 15 | Unused | |
-| 19 | SPI0_MOSI | GPIO | 16 | Unused | |
+| 19 | SPI0_MOSI | GPIO | 16 | External | External SPI: data to the display (MOSI) |
 | 20 | GND | Ground | - | Unused | |
-| 21 | SPI0_MISO | GPIO | 17 | Unused | |
+| 21 | SPI0_MISO | GPIO | 17 | External | External SPI: data from the display (MISO) |
 | 22 | SPI1_MISO | GPIO | 13 | Unused | |
-| 23 | SPI0_SCK | GPIO | 18 | Unused | |
-| 24 | SPI0_CS0 | GPIO | 19 | Unused | |
-| 25 | GND | Ground | - | Unused | |
-| 26 | SPI0_CS1 | GPIO | 20 | Unused | |
+| 23 | SPI0_SCK | GPIO | 18 | External | External SPI: clock (SCK) |
+| 24 | SPI0_CS0 | GPIO | 19 | External | External SPI: chip select (CS) |
+| 25 | GND | Ground | - | External | External SPI: ground |
+| 26 | SPI0_CS1 | GPIO | 20 | External | External SPI: second chip select, such as for the SD card slot |
 | 27 | I2C0_SDA | I2C | - | Unused | |
 | 28 | I2C0_SCL | I2C | - | Unused | |
-| 29 | GPIO01 | GPIO | 149 | Unused | |
+| 29 | GPIO01 | GPIO | 149 | External | External SPI: data/command (DC) |
 | 30 | GND | Ground | - | Unused | |
-| 31 | GPIO11 | GPIO | 200 | Unused | |
+| 31 | GPIO11 | GPIO | 200 | External | External SPI: reset |
 | 32 | GPIO07 (PWM) | GPIO | 168 | Unused | |
 | 33 | GPIO13 (PWM) | GPIO | 38 | Unused | |
 | 34 | GND | Ground | - | Unused | |
@@ -96,7 +98,7 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 | 39 | GND | Ground | - | Unused | |
 | 40 | I2S0_DOUT | GPIO | 78 | Unused | |
 
-Pins 8 and 10 are `/dev/ttyTHS1` in Linux.
+Pins 8 and 10 are `/dev/ttyTHS1` in Linux. The pins marked "External SPI" are reserved for the [external SPI interface](#external-spi-interface-j6) and are not wired yet.
 
 ## Button header (J12)
 
@@ -143,18 +145,49 @@ J11 is an alternative to J12 that can be soldered on. It carries the same button
 | 3 | Tachometer | Unused | |
 | 4 | PWM | Unused | |
 
-## Display options
+## Displays
 
-BB's first display is an HDMI one on J4; the exact model is not decided. These ports could serve a display:
+NVIDIA's guide lists no DisplayPort or DSI display connector on this board. The internal display uses HDMI, and a second display can be connected to the external SPI interface.
 
-| Display type | Ports |
-| --- | --- |
-| HDMI panel | J4 for video. A touch panel usually also needs a USB port (J9 or J10). |
-| Small SPI panel | J6: SPI0 (pins 19, 21, 23, 24, 26) or SPI1 (pins 13, 16, 18, 22, 37), plus power, ground and usually one or two GPIO pins. |
-| Small I2C panel | J6: pins 3 and 5, or 27 and 28, plus power and ground. |
-| USB display | J9 or J10. Needs a driver that works on the Jetson. |
+### Internal display (HDMI on J4)
 
-NVIDIA's guide lists no DisplayPort or DSI display connector on this board.
+One of these two Waveshare screens. The choice is still open.
+
+| | [3.2inch HDMI LCD (H)](https://www.waveshare.com/product/raspberry-pi/displays/lcd-oled/3.2inch-hdmi-lcd-h.htm) | [2.8inch HDMI LCD (H)](https://www.waveshare.com/product/raspberry-pi/displays/lcd-oled/2.8inch-hdmi-lcd-h.htm) |
+| --- | --- | --- |
+| Resolution | 480 x 800, portrait | 480 x 640, portrait |
+| Touch | None | Capacitive. On a Jetson Nano it works only over USB |
+| Port besides HDMI | "Only Power" port, normally fed from a USB port | "Power&Touch" port, for a USB port of the Jetson |
+| USB port on the Jetson | Not needed | Needed for touch (J9 or J10) |
+
+- **Current:** Waveshare publishes no figure for either screen. Measure it before sizing the supply.
+- **Power for the 3.2 inch:** its power port carries no data, so a separate 5 V feed is enough.
+- **Power for the 2.8 inch:** touch and power share one port. With touch, the simplest wiring is one cable to a Jetson USB port and no separate feed. If it does get a separate feed, disconnect the 5 V wire of the USB data cable, so that two 5 V supplies are not joined.
+- **Ground:** a separate feed must share its ground with the Jetson.
+- **Picture:** neither screen has been tried on this board. Test it before fixing it in place, because the Jetson only outputs modes that the screen reports, and these are unusual ones.
+
+### External SPI interface (J6)
+
+Meant for a second display, such as the [Elecrow 3.5 inch, 480 x 320, ILI9488](https://www.elecrow.com/3-5inch-480x320-mcu-spi-serial-tft-lcd-module-display.html) (SKU DIS03501R, no touch). It takes 3.3 V to 5 V supply and 3.3 V signals, which matches J6.
+
+| Display pin | J6 pin | Notes |
+| --- | --- | --- |
+| VCC | 4 (5 V) | |
+| GND | 25 | |
+| CS | 24 | |
+| RESET | 31 | |
+| DC/RS | 29 | |
+| MOSI | 19 | |
+| SCK | 23 | |
+| LED | 17 (3.3 V) | Backlight always on. Do not drive it straight from a GPIO pin, which is too weak. To dim it, use a transistor and a PWM pin (32 or 33) |
+| MISO | 21 | Only for reading from the display or its SD card |
+| SD card CS | 26 | Only for the SD card slot |
+
+- **Check the pin names on the module.** Elecrow gives them only in a picture. The names here come from similar Elecrow 3.5 inch modules.
+- **Current:** Elecrow lists it as "TBD". Similar modules are listed at about 90 to 95 mA.
+- **Cable:** the level shifters behind J6 are weak and made for short connections. Since this interface leads out of BB, keep the cable short, or put a buffer such as SN74LVC1G34 on each output, close to J6.
+- **Setup:** switch the pins to SPI with Jetson-IO. It calls this port **SPI1**, while this file calls it SPI0, as the signal names do. Some users report that Jetson-IO fails on JetPack 4.6, which this board runs, so try it before wiring the connector.
+- The other SPI port (pins 13, 16, 18, 22 and 37) stays free.
 
 ## Sources
 
@@ -163,3 +196,9 @@ NVIDIA's guide lists no DisplayPort or DSI display connector on this board.
 - [NVIDIA: Jetson Nano Developer Kit User Guide (4GB kit)](https://developer.download.nvidia.com/embedded/L4T/r32-3-1_Release_v1.0/Jetson_Nano_Developer_Kit_User_Guide.pdf): which 40-pin header pins default to I2C and UART.
 - [JetsonHacks: Jetson Nano 2GB J6 pinout](https://jetsonhacks.com/nvidia-jetson-nano-2gb-j6-gpio-header-pinout/): J6 power, ground, I2C and UART pins, which NVIDIA's 2GB guide does not list by number. Not an NVIDIA source. Its GPIO numbers for pins 27 and 28 repeat those of pins 22 and 23, so they are left out here.
 - [NVIDIA forum: UART2 on the 2GB kit](https://forums.developer.nvidia.com/t/jetson-nano2gb-uart2-doesnt-work/169890): J12 serial console.
+- [Waveshare wiki: 3.2inch HDMI LCD (H)](https://www.waveshare.com/wiki/3.2inch_HDMI_LCD_(H)) and [2.8inch HDMI LCD (H)](https://www.waveshare.com/wiki/2.8inch_HDMI_LCD_(H)): resolution, ports and use with a Jetson Nano.
+- [Elecrow wiki: 3.5 inch SPI display](https://www.elecrow.com/wiki/35inch-480x320-mcu-spi-serial-tft-lcd-module-display.html): supply and signal levels.
+- [Elecrow: MSP3520 manual](https://manuals.plus/elecrow/msp3520-3-5inch-spi-module-manual) and [DLS30035B specification](https://www.elecrow.com/download/product/DLS30035B/3.5inch_SPI_Module_Specification.pdf): pin names and current of similar modules.
+- [TI forum: TXB0108 on Jetson SPI ports](https://e2e.ti.com/support/logic-group/logic/f/logic-forum/990189/txb0108-txb0108-on-nvidia-jetson-spi-ports): limits of the level shifters and the buffer.
+- [NVIDIA forum: HDMI display with unusual modes](https://forums.developer.nvidia.com/t/override-edid-data-to-connect-to-hdmi-display/76905): the Jetson only outputs modes that the display reports.
+- [JetsonHacks: SPI with Jetson-IO](https://jetsonhacks.com/2020/05/04/spi-on-jetson-using-jetson-io/): name of the SPI port, setup and reported problems.
