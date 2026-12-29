@@ -33,7 +33,7 @@ part right.lid 405 10 160
 part mouth 230 240 240
 part note 500 225 80
 part sweat 560 25 60
-part vein 315 10 70
+part vein 138 12 70
 
 # ---- Slots: the left eye, 92 wide in the middle of its part. The right eye uses the slanted ones mirrored
 
@@ -67,55 +67,55 @@ round face 12 46 124 114 98 114 140 46 140
 # ---- Pupils
 
 frame pupil.open
-ellipse back 80 102 24 38
-ellipse face 72 85 8 8
+ellipse back 80 130 24 38
+ellipse face 72 113 8 8
 
 frame pupil.left1
-ellipse back 71 102 21 38
-ellipse face 64 85 7 8
+ellipse back 71 130 21 38
+ellipse face 64 113 7 8
 
 frame pupil.left2
-ellipse back 62 102 16 40
-ellipse face 56 84 5 9
+ellipse back 62 130 16 40
+ellipse face 56 112 5 9
 
 frame pupil.right1
-ellipse back 89 102 21 38
-ellipse face 82 85 7 8
+ellipse back 89 130 21 38
+ellipse face 82 113 7 8
 
 frame pupil.right2
-ellipse back 98 102 16 40
-ellipse face 92 84 5 9
+ellipse back 98 130 16 40
+ellipse face 92 112 5 9
 
 frame pupil.up
-ellipse back 80 72 24 28
-ellipse face 72 59 8 6
+ellipse back 80 88 24 28
+ellipse face 72 75 8 6
 
 frame pupil.wide
-ellipse back 80 104 29 44
-ellipse face 70 84 9 10
+ellipse back 80 132 29 44
+ellipse face 70 112 9 10
 
 frame pupil.slit
-ellipse back 80 108 10 34
+ellipse back 80 126 10 34
 
 frame pupil.small
-ellipse back 80 108 15 20
+ellipse back 80 130 15 20
 
 frame pupil.dot1
-ellipse back 79 110 9 10
+ellipse back 79 128 9 10
 
 frame pupil.dot2
-ellipse back 82 108 9 10
+ellipse back 82 126 9 10
 
 frame pupil.low
 ellipse back 80 148 24 20
 
 frame pupil.zero
-ellipse back 80 100 28 50
-ellipse face 80 100 13 34
+ellipse back 80 122 19 32
+ellipse face 80 122 8 21
 
 frame pupil.one
-line back 15 64 70 82 56 82 144
-line back 15 60 144 104 144
+line back 11 69 103 81 94 81 149
+line back 11 66 149 96 149
 
 frame pupil.question
 curve back 15 56 74 58 50 80 50
@@ -132,7 +132,7 @@ ellipse back 0 0 0 0
 frame lid.half
 box back 20 0 120 200
 round face 34 68 90 92 90 92 126 68 126
-ellipse back 80 108 24 26
+ellipse back 80 120 24 26
 
 frame lid.low
 box back 20 0 120 200
@@ -179,7 +179,7 @@ line face 7 104 24 104 64
 line face 7 136 24 136 64
 line face 7 168 24 168 64
 
-# ---- Marks
+# ---- Marks. The stress mark has a border in the background's colour, which cuts it out of the eye below it
 
 frame note1
 line face 8 26 62 26 18 62 10 62 54
@@ -212,6 +212,10 @@ polygon #F4F6FF 30 80 12 118 48 118
 ellipse #F4F6FF 30 124 20 20
 
 frame vein
+curve back 24 24 6 26 26 6 26
+curve back 24 46 6 44 26 64 26
+curve back 24 24 64 26 44 6 44
+curve back 24 46 64 44 44 64 44
 curve face 8 24 6 26 26 6 26
 curve face 8 46 6 44 26 64 26
 curve face 8 24 64 26 44 6 44
