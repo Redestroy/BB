@@ -19,6 +19,15 @@ namespace bb::llm {
 			return field;
 		}
 
+		// Whether an argument is only a word such as FILE, copied from the usage of the command.
+		bool IsPlaceholder(const std::string &arg, const std::string &usage, const std::string &said) {
+			if (arg.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ") != std::string::npos || said.find(arg) != std::string::npos)
+				return false;
+			std::string words = " " + usage + " ";
+			std::replace_if(words.begin(), words.end(), [](char c) { return c == '[' || c == ']'; }, ' ');
+			return words.find(" " + arg + " ") != std::string::npos;
+		}
+
 		// trial/ has test phrases for this, and prompt.json there is what comes out of it.
 		constexpr const char *kTask =
 		    "You turn what a person says to the robot BB into BB commands. Reply with JSON only.\n"
@@ -108,13 +117,16 @@ namespace bb::llm {
 			std::string lines = "kind\tcommands\n";
 			for (const Json &command : commands) {
 				const std::string name = command.at("name").get<std::string>();
-				if (std::none_of(request.commands.begin(), request.commands.end(),
-				                 [&](const CommandInfo &known) { return known.name == name; }))
+				const auto known = std::find_if(request.commands.begin(), request.commands.end(),
+				                                [&](const CommandInfo &info) { return info.name == name; });
+				if (known == request.commands.end())
 					throw unusable;
 				std::vector<std::string> args;
-				for (const Json &arg : command.at("args"))
-					if (const std::string text = arg.get<std::string>(); !text.empty())
+				for (const Json &arg : command.at("args")) {
+					const std::string text = arg.get<std::string>();
+					if (!text.empty() && !IsPlaceholder(text, known->usage, request.text))
 						args.push_back(text);
+				}
 				lines += "run\t" + Field(name + (args.empty() ? "" : " " + JoinWords(args))) + "\n";
 			}
 			return lines;

@@ -417,3 +417,13 @@ TEST_CASE("the trial uses what BB tells the model") {
 	INFO("run in software/llm/trial: bb-llm --prompt < request.txt > prompt.json");
 	CHECK(bb::llm::ShowPrompt(bb::llm::ReadRequest(request)) == expected.str());
 }
+
+TEST_CASE("a word from the usage is not an argument") {
+	bb::llm::Request request;
+	request.text = "what can you do";
+	request.commands = {{"help", "[COMMAND]", ""}, {"show", "[--on DISPLAY] [TEXT]", ""}};
+	const std::string answer = Commands({{"help", "COMMAND"}, {"show", "TEXT", "OK"}});
+	CHECK(bb::llm::ReadAnswer(request, answer) == "kind\tcommands\nrun\thelp\nrun\tshow OK\n");
+	request.text = "write TEXT on the display"; // it was said
+	CHECK(Contains(bb::llm::ReadAnswer(request, answer), "run\tshow TEXT OK\n"));
+}

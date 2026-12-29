@@ -40,8 +40,10 @@ The text, the commands it may use, and the names of faces, audio files, task fil
 
 `bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
-[`trial/`](trial/) has 55 test phrases and a script that tries them on a model, without running anything:
+[`trial/`](trial/) has 75 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 57 of the 60 English ones right, in 0.6 seconds each, and 13 of the 15 Latvian ones.
 
 ```sh
 python trial/try-model.py qwen3.5:9b
 ```
+
+`trial/prompt.json` is what BB tells the model. After a change to it, make it again in `trial/` with `bb-llm --prompt < request.txt > prompt.json`; a test fails when it is out of date.
