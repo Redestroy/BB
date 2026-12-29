@@ -212,6 +212,24 @@ namespace bb {
 			return {};
 		}
 
+		// What NVIDIA's display driver for the Nano says about its display. The size is in the framebuffer's list of modes, as
+		// "D:1920x1080p-60" with the display's own first, and the name is only in the sound card's file for the display.
+		void DescribeNvidiaDisplay(const fs::path &root, Part &display) {
+			static const std::regex mode("\\w:(\\d+x\\d+)[pi]-.*"), name("(?:^|\n)monitor_name[ \t]+([^\n]+)");
+			std::smatch found;
+			const std::string first = ReadLine(root / "sys/class/graphics/fb0/modes");
+			if (std::regex_match(first, found, mode))
+				display.size = found[1];
+			for (const std::string &card : List(root / "proc/asound"))
+				if (StartsWith(card, "card"))
+					for (const std::string &file : List(root / "proc/asound" / card))
+						if (StartsWith(file, "eld#")) {
+							const std::string eld = Read(root / "proc/asound" / card / file);
+							if (std::regex_search(eld, found, name))
+								display.model = Clean(found[1]);
+						}
+		}
+
 		void ScanHdmi(const fs::path &root, std::vector<Part> &parts) {
 			std::vector<Part> displays;
 			Part display;
@@ -234,6 +252,7 @@ namespace bb {
 					connected |= ("\n" + Read(root / "sys/class/extcon" / name / "state")).find("\nHDMI=1") != std::string::npos;
 				if (connected) {
 					display.address = "HDMI-A-1";
+					DescribeNvidiaDisplay(root, display);
 					displays.push_back(display);
 				}
 			}

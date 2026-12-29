@@ -14,3 +14,5 @@ J5 CSI  unused   csi-0
 # J9 and J10 follow once their Linux names are known: plug a device into each and look at the address in `bb run tree`.
 # For example, for a connector that shows up as 1-1 and 2-1:
 #   J9 USB internal 1-1 2-1
+# A connector can also be on a hub that is part of the board, for example `J10-upper USB external 1-3.1`. The nearest
+# listed address counts, so the hub itself can have a line of its own.
