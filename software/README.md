@@ -2,11 +2,11 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-So far there are `help`, `status`, `tree`, `scan` and the [task commands](agent/tasks/README.md). The display and the other commands come next.
+`bb run help` lists the commands; the [task commands](agent/tasks/README.md) have a page of their own. The display program comes next.
 
 ## Build and run
 
-You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build.
+You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build. The command `api` and its tests also need `curl` 7.55 or newer, the package `curl` on Ubuntu.
 
 ```sh
 software/tools/build.sh          # builds into software/build and runs the tests
@@ -111,7 +111,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | --- | --- | --- |
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...` | `agent/tasks/`, `tests/test_tasks.cpp` | `Status::task`, the tasks on `HeadNode::Controller` |
-| Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp` | `Status::message` |
+| Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
 | Display | `display/`, `tests/test_display.cpp` | Nothing: it is a client |
 
 A test program gets one line in the `CMakeLists.txt` of the part it tests, for example `bb_add_test(test_tasks test_tasks.cpp bb_modules)`.
