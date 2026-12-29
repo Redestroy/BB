@@ -17,6 +17,8 @@ namespace bb {
 		constexpr int kMaxRunning = 8;                      // commands at a time; the agent has 16 connections for everyone
 		constexpr std::size_t kMaxOutput = 4 * 1024 * 1024; // bytes that a command may print
 		constexpr int kMaxFailures = 10;                    // wrong keys from an address in a minute
+		constexpr std::chrono::minutes kUploadTime{10};     // for one file
+		const std::string kAssets = "/v1/assets";
 		constexpr const char *kJson = "application/json";
 
 		void Refuse(httplib::Response &out, int status, const std::string &message) {
@@ -29,8 +31,9 @@ namespace bb {
 		}
 	} // namespace
 
-	ApiServer::ApiServer(KeyStore keys, const ServerCertificate &c, int port, std::string agent, std::chrono::milliseconds limit)
-	    : keys_(std::move(keys)), agent_(std::move(agent)), connections_(limit) {
+	ApiServer::ApiServer(KeyStore keys, const ServerCertificate &c, int port, std::string agent, std::string assets,
+	                     std::chrono::milliseconds limit)
+	    : keys_(std::move(keys)), agent_(std::move(agent)), assets_(std::move(assets)), connections_(limit) {
 		httplib::SSLServer::PemMemory pem{};
 		pem.cert_pem = c.certificate.c_str();
 		pem.cert_pem_len = c.certificate.size();
@@ -45,7 +48,7 @@ namespace bb {
 		server_->set_keep_alive_parking(false);
 		server_->set_read_timeout(5);
 		server_->set_write_timeout(10);
-		server_->set_payload_max_length(kMaxText);
+		server_->set_payload_max_length(AssetLimits().file); // commands and tasks have lower limits of their own
 		// SO_REUSEADDR alone: with the server's default, SO_REUSEPORT, a second program could share the port.
 		server_->set_socket_options([](int socket) {
 			const int on = 1;
@@ -119,13 +122,26 @@ namespace bb {
 			if (!key)
 				return refused();
 			const bool run = in.path == "/v1/run", tasks = in.path == "/v1/tasks", status = in.path == "/v1/status";
-			if (!run && !tasks && !status)
-				Refuse(out, 404, "there is only /v1/run, /v1/tasks and /v1/status");
-			else if (!(in.method == "POST" && (run || tasks)) && !(in.method == "PUT" && tasks) &&
-			         !(in.method == "GET" && status))
+			const bool assets = in.path == kAssets, asset = in.path.compare(0, kAssets.size() + 1, kAssets + "/") == 0;
+			const bool upload = asset && in.method == "PUT";
+			if (!run && !tasks && !status && !assets && !asset)
+				Refuse(out, 404, "there is only /v1/run, /v1/tasks, /v1/status and /v1/assets");
+			else if (assets || asset) {
+				if (!(in.method == "GET" && assets) && !(in.method == "DELETE" && asset) && !upload)
+					Refuse(out, 405, "use GET /v1/assets, or PUT or DELETE /v1/assets/PATH");
+				else if (key->level != Level::CONTROL)
+					Refuse(out, 403, kReadOnly);
+				else if (!upload && (in.has_header("Transfer-Encoding") || in.get_header_value_u64("Content-Length") > 0))
+					Refuse(out, 400, "this request has no body");
+				else
+					return httplib::Server::HandlerResponse::Unhandled;
+			} else if (!(in.method == "POST" && (run || tasks)) && !(in.method == "PUT" && tasks) &&
+			           !(in.method == "GET" && status))
 				Refuse(out, 405, "use POST /v1/run, POST or PUT /v1/tasks, or GET /v1/status");
 			else if (tasks && key->level != Level::CONTROL)
 				Refuse(out, 403, kReadOnly);
+			else if (status && (in.has_header("Transfer-Encoding") || in.get_header_value_u64("Content-Length") > 0))
+				Refuse(out, 400, "this request has no body");
 			else
 				return httplib::Server::HandlerResponse::Unhandled;
 			return refused();
@@ -135,6 +151,8 @@ namespace bb {
 				std::rethrow_exception(error);
 			} catch (const ConnectionError &e) {
 				Refuse(out, 503, e.what());
+			} catch (const AssetError &e) {
+				Refuse(out, e.status, e.what());
 			} catch (const std::exception &e) {
 				std::fprintf(stderr, "bb-network: %s\n", CleanLine(e.what()).c_str());
 				Refuse(out, 500, "an error inside bb-network; its log says more");
@@ -194,6 +212,65 @@ namespace bb {
 			connections_.Take(in.remote_addr, in.remote_port);
 			GetStatus(out);
 		});
+		server_->Get(kAssets, [this](const In &in, Out &out) {
+			connections_.Take(in.remote_addr, in.remote_port);
+			ListAssets(out);
+		});
+		server_->Put(kAssets + "/.*",
+		             [this](const In &in, Out &out, const httplib::ContentReader &read) { PutAsset(in, out, read); });
+		server_->Delete(kAssets + "/.*", [this](const In &in, Out &out) {
+			connections_.Take(in.remote_addr, in.remote_port);
+			DeleteAsset(in, out);
+		});
+	}
+
+	void ApiServer::ListAssets(Out &out) {
+		std::string files;
+		for (const Asset &a : assets_.List())
+			files += (files.empty() ? "" : ",") + JsonAsset(a);
+		out.set_content("{\"ok\":true,\"files\":[" + files + "]}\n", kJson);
+	}
+
+	void ApiServer::PutAsset(const In &in, Out &out, const httplib::ContentReader &read) {
+		// A file may take longer to arrive than other requests. The key is already checked, there is one upload at a time,
+		// and a device that sends nothing for 5 seconds is cut off.
+		connections_.Take(in.remote_addr, in.remote_port);
+		if (in.is_multipart_form_data())
+			return Refuse(out, 415, "send the file itself, not a form");
+		AssetStore::Upload upload(assets_, in.path.substr(kAssets.size() + 1));
+		const auto end = std::chrono::steady_clock::now() + kUploadTime;
+		std::exception_ptr error; // not thrown through the web server
+		const bool complete = read([&](const char *data, std::size_t size) {
+			if (stopping_ || std::chrono::steady_clock::now() > end)
+				return false;
+			try {
+				upload.Write(data, size);
+			} catch (...) {
+				error = std::current_exception();
+			}
+			return !error;
+		});
+		if (error)
+			std::rethrow_exception(error);
+		if (!complete)
+			return Refuse(out, out.status == 413 ? 413 : 400,
+			              out.status == 413 ? "the file is too long" : "the file did not arrive completely");
+		const std::optional<Key> key = Login(in, out); // again, because the file can take a while
+		if (!key)
+			return;
+		const Asset asset = upload.Finish();
+		Log(in, key->name + ": sent " + asset.path + " (" + std::to_string(asset.size) + " bytes)");
+		out.set_content("{\"ok\":true,\"file\":" + JsonAsset(asset) + "}\n", kJson);
+	}
+
+	void ApiServer::DeleteAsset(const In &in, Out &out) {
+		const std::optional<Key> key = Login(in, out);
+		if (!key)
+			return;
+		const std::string path = in.path.substr(kAssets.size() + 1);
+		assets_.Remove(path);
+		Log(in, key->name + ": deleted " + path);
+		out.set_content(JsonResult(Result::Ok(path + " deleted")), kJson);
 	}
 
 	void ApiServer::GetStatus(Out &out) {

@@ -82,6 +82,10 @@ namespace bb {
 		return Object().Add("ok", result.ok).Add("message", result.message).Add("output", output).Text() + "\n";
 	}
 
+	std::string JsonAsset(const Asset &a) {
+		return Object().Add("path", a.path).Raw("size", std::to_string(a.size)).Add("sha256", a.hash).Text();
+	}
+
 	std::string JsonStatus(const Status &s) {
 		std::string devices;
 		for (const DeviceStatus &d : s.devices)

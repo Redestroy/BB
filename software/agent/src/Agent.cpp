@@ -7,12 +7,25 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "bb/Config.h"
 #include "bb/Process.h"
 
 namespace bb {
+	namespace {
+		// Follows links first.
+		bool IsIn(const std::string &path, const std::string &folder_path) {
+			std::error_code error;
+			const auto folder = std::filesystem::canonical(folder_path, error);
+			if (error)
+				return false;
+			const auto file = std::filesystem::weakly_canonical(path, error);
+			return !error && std::mismatch(folder.begin(), folder.end(), file.begin(), file.end()).first == folder.end();
+		}
+	} // namespace
+
 	Agent::Agent(std::string config_dir, std::vector<std::unique_ptr<Module>> modules)
-	    : config_dir_(std::move(config_dir)), modules_(std::move(modules)), runner_(commands_, status_),
-	      task_commands_(commands_, runner_, head_, status_) {
+	    : config_dir_(std::move(config_dir)), assets_dir_(DefaultAssetsFolder()), modules_(std::move(modules)),
+	      runner_(commands_, status_), task_commands_(commands_, runner_, head_, status_) {
 		status_.version = BB_VERSION;
 		head_.SetRebuiltCallback([this] {
 			for (auto &module : modules_)
@@ -33,17 +46,18 @@ namespace bb {
 	}
 
 	std::string Agent::Path(const std::string &path, bool network) const {
-		const std::string full = !path.empty() && path[0] == '/' ? path : config_dir_ + "/" + path;
-		if (network) {
-			// Links are followed first. The message is the same whether the file exists or not.
-			std::error_code error;
-			const auto folder = std::filesystem::canonical(config_dir_, error);
-			const auto file = error ? folder : std::filesystem::weakly_canonical(full, error);
-			if (error || std::mismatch(folder.begin(), folder.end(), file.begin(), file.end()).first != folder.end())
-				throw std::runtime_error("a command from the network can use only files in BB's config folder");
-			return file.string();
-		}
-		return full;
+		const std::string assets = "assets/";
+		const std::string full = !path.empty() && path[0] == '/'               ? path
+		                         : path.compare(0, assets.size(), assets) == 0 ? assets_dir_ + "/" + path.substr(assets.size())
+		                                                                       : config_dir_ + "/" + path;
+		if (!network || IsIn(full, config_dir_) || IsIn(full, assets_dir_))
+			return full;
+		// The message is the same whether the file exists or not.
+		throw std::runtime_error("a command from the network can use only files in BB's config or assets folder");
+	}
+
+	bool Agent::IsAsset(const std::string &full_path) const {
+		return IsIn(full_path, assets_dir_);
 	}
 
 	std::string Agent::ReadFile(const std::string &path) const {

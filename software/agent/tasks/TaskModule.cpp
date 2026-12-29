@@ -47,8 +47,12 @@ namespace bb {
 			Outcome Load(Agent &agent, const Call &call) {
 				if (call.args.size() != (call.text.empty() ? 1u : 0u))
 					return Result::Error("usage: task load FILE");
-				TaskSet set = call.text.empty() ? reader_->FromFile(agent.Path(call.args[0], call.network))
-				                                : reader_->FromText(call.text, kFromNetwork, call.network);
+				TaskSet set;
+				if (call.text.empty()) {
+					const std::string file = agent.Path(call.args[0], call.network);
+					set = reader_->FromFile(file, agent.IsAsset(file));
+				} else
+					set = reader_->FromText(call.text, kFromNetwork, call.network);
 				const std::string count = Count(set.tasks.size());
 				runner_->Load(std::move(set));
 				return Result::Ok(count + " loaded");

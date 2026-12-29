@@ -24,7 +24,7 @@ namespace bb {
 
 		// `network`: see Request in Protocol.h.
 		TaskSet FromText(const std::string &text, const std::string &name, bool network = false) const;
-		TaskSet FromFile(const std::string &path) const;
+		TaskSet FromFile(const std::string &path, bool network = false) const;
 
 	  private:
 		TaskCommands &commands_;

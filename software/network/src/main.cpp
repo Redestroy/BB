@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "Server.h"
+#include "bb/Config.h"
 
 namespace {
 	const char *const kUsage = "usage: bb-network [--port PORT] [--socket PATH]\n"
@@ -18,7 +19,8 @@ namespace {
 	                           "  --port PORT    the port for HTTPS; else 8443\n"
 	                           "  --socket PATH  the agent's socket; else $BB_SOCKET, else /tmp/bb-<uid>/agent.sock\n"
 	                           "\n"
-	                           "Keys and the certificate are in $BB_NETWORK, else ~/.config/bb/network.\n";
+	                           "Keys and the certificate are in $BB_NETWORK, else ~/.config/bb/network. Files that\n"
+	                           "devices send go to $BB_ASSETS, else ~/bb-assets.\n";
 
 	volatile std::sig_atomic_t stop = 0;
 	void OnSignal(int) {
@@ -33,7 +35,7 @@ namespace {
 	void Serve(const bb::KeyStore &keys, const std::string &folder, int port, const std::string &socket) {
 		const bb::CertificateAuthority authority(folder);
 		auto addresses = bb::LocalAddresses();
-		bb::ApiServer server(keys, authority.Issue(addresses), port, socket);
+		bb::ApiServer server(keys, authority.Issue(addresses), port, socket, bb::DefaultAssetsFolder());
 		std::fprintf(stderr, "bb-network: open on port %d\n", server.Port());
 		while (!stop && !keys.All().empty()) {
 			Sleep(1);

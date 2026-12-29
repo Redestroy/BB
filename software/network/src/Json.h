@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "Assets.h"
 #include "bb/Protocol.h"
 #include "bb/Status.h"
 
@@ -13,5 +14,7 @@ namespace bb {
 
 	// {"ok":..., "message":..., "output":[...]}
 	std::string JsonResult(const Result &result, const std::vector<std::string> &output = {});
+	// {"path":..., "size":..., "sha256":...}
+	std::string JsonAsset(const Asset &asset);
 	std::string JsonStatus(const Status &status);
 } // namespace bb
