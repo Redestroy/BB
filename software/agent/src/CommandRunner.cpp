@@ -1,10 +1,34 @@
 #include "bb/CommandRunner.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 #include "bb/Text.h"
 
 namespace bb {
+	namespace {
+		// The words of a command line. After a command that takes free text, quotes and apostrophes are part of the text.
+		// Only `bb run` quotes it, because it joins the words that the shell made; elsewhere the text can be in quotes as
+		// a whole.
+		std::vector<std::string> Words(const CommandRegistry &commands, const std::string &line, Source source) {
+			const char *const space = " \t\r\n";
+			const std::size_t start = std::min(line.find_first_not_of(space), line.size());
+			const std::size_t end = std::min(line.find_first_of(space, start), line.size());
+			const std::size_t text = std::min(line.find_first_not_of(space, end), line.size());
+			const auto command = commands.All().find(line.substr(start, end - start));
+			if (command == commands.All().end() || !command->second.free_text || text == line.size())
+				return SplitWords(line);
+			const bool quoted = line[text] == '"' || line[text] == '\'';
+			if (source == Source::CLI || quoted) {
+				try {
+					return SplitWords(line);
+				} catch (const std::invalid_argument &) {
+				}
+			}
+			return {command->first, line.substr(text, line.find_last_not_of(space) - text + 1)};
+		}
+	} // namespace
+
 	std::uint64_t CommandRunner::Run(const Request &request, Print print, Done done) {
 		const std::string &line = request.line;
 		const Source source = request.source;
@@ -22,7 +46,7 @@ namespace bb {
 		const Command *command = nullptr;
 		Outcome outcome = Result::Error("no command given");
 		try {
-			const std::vector<std::string> words = SplitWords(line);
+			const std::vector<std::string> words = Words(commands_, line, source);
 			command = commands_.Find(words, call.args);
 			if (command && source == Source::TASK && !command->in_tasks)
 				outcome = Result::Error("a task cannot use '" + command->name + "'");
@@ -30,6 +54,7 @@ namespace bb {
 				outcome = Result::Error(kReadOnly);
 			else if (command) {
 				if (!command->quiet) {
+					++counts_[source];
 					++status_.activity.count;
 					status_.activity.line = CleanLine(line);
 				}
@@ -87,6 +112,11 @@ namespace bb {
 			if (result && running_.count(id))
 				Finish(id, *result);
 		}
+	}
+
+	std::uint64_t CommandRunner::Count(Source source) const {
+		const auto count = counts_.find(source);
+		return count == counts_.end() ? 0 : count->second;
 	}
 
 	void CommandRunner::Finish(std::uint64_t id, const Result &result) {

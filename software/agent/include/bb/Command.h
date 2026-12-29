@@ -53,6 +53,8 @@ namespace bb {
 		bool query = false;    // only reads state: not reported as the last or a running command in Status
 		bool in_tasks = false; // a task may use it as a step (TaskCommands.h)
 		bool quiet = false;    // for programs that ask all the time: not even in Status::activity
+		// The argument is text that a person wrote, so a lone quote, as in "what's up", is not a mistake.
+		bool free_text = false;
 	};
 
 	class CommandRegistry {

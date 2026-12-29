@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md).
+`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md) and [commands in plain words](llm/README.md).
 
 ## Build and run
 
@@ -17,19 +17,20 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
 - MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
-- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `bin/bb-network`, `share/bb/`, `share/bb-autostart/` and `share/bb-network/`.
-- The network part needs Mbed TLS and cpp-httplib. The build downloads fixed versions (6 MB) and checks them.
+- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `bin/bb-network`, `bin/bb-llm`, `share/bb/`, `share/bb-autostart/` and `share/bb-network/`.
+- The network part needs Mbed TLS and cpp-httplib. The build downloads fixed versions (6 MB) and checks them, and nlohmann/json (1 MB) for the language models.
 - To start BB when the Jetson powers on, see [`autostart/`](autostart/README.md).
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
-| [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/` and `face/` hold modules |
+| [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/`, `face/` and `llm/` hold modules |
 | [`devices/`](devices/) | The module for the port scan and the MRS device tree |
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
+| [`llm/`](llm/README.md) | The program that asks a language model, for `do` |
 | [`config/`](config/) | What the agent reads when it runs |
 | [`autostart/`](autostart/README.md) | Starting the agent and the display at power-on |
 | [`tests/`](tests/) | Tests |
@@ -122,6 +123,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
+| Plain words: `do`, `yes` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

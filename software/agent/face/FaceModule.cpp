@@ -8,11 +8,24 @@
 #include <optional>
 #include <sstream>
 
+#include "Faces.h"
 #include "bb/Agent.h"
 #include "bb/Modules.h"
 #include "bb/Text.h"
 
 namespace bb {
+	std::vector<std::string> FaceNames(const Agent &agent) {
+		std::vector<std::string> names;
+		for (const std::string &line : CleanLines(agent.ReadFile("face.txt"))) {
+			std::istringstream words(line);
+			std::string kind, name;
+			words >> kind >> name;
+			if (kind == "expression")
+				names.push_back(name);
+		}
+		return names;
+	}
+
 	namespace {
 		namespace fs = std::filesystem;
 
@@ -79,12 +92,7 @@ namespace bb {
 					return Result::Ok();
 				}
 				std::string names;
-				for (const std::string &line : CleanLines(agent.ReadFile("face.txt"))) {
-					std::istringstream words(line);
-					std::string kind, name;
-					words >> kind >> name;
-					if (kind != "expression")
-						continue;
+				for (const std::string &name : FaceNames(agent)) {
 					if (name == call.args[0]) {
 						agent.State().face = name;
 						return Result::Ok();

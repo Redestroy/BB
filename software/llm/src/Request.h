@@ -1,0 +1,45 @@
+#pragma once
+// What the agent and bb-llm say to each other. The agent writes a request to the program's standard input and reads the
+// answer from its output. Both are lines of tab-separated fields, so the agent needs no JSON.
+//
+//   text <text>                                                        what the person said
+//   command <name> <usage> <help>                                      one the model may choose; one line each
+//   names <command> <WORD> <name> ...                                  what can stand for a word in its usage
+//   private <command> <WORD> <name> ...                                the same, but only for backends that are `private`
+//   backend <name> <url> <model> <effort> <timeout in s> <private|cloud>    asked in this order until one answers
+//
+// The answer:
+//
+//   failed <backend> <reason>             for each backend that gave no usable answer
+//   used <backend> <model> <in> <out>     the one that did, and its tokens
+//   kind commands|question|unclear
+//   run <command line>                    for `commands`, one line each, in order
+#include <iosfwd>
+#include <string>
+#include <vector>
+
+namespace bb::llm {
+	struct CommandInfo {
+		std::string name, usage, help;
+	};
+	struct Names {
+		std::string command, word;
+		std::vector<std::string> names;
+		bool is_private = false;
+	};
+	struct BackendInfo {
+		std::string name, url, model;
+		std::string effort;      // reasoning_effort, or empty to leave it to the model
+		int timeout = 30;        // s, for the whole answer
+		bool is_private = false; // may get private names
+	};
+	struct Request {
+		std::string text;
+		std::vector<CommandInfo> commands;
+		std::vector<Names> names;
+		std::vector<BackendInfo> backends;
+	};
+
+	// Throws std::runtime_error for a line that it does not know.
+	Request ReadRequest(std::istream &in);
+} // namespace bb::llm

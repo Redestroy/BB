@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <stdexcept>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/wait.h>
 #include <thread>
@@ -31,6 +32,26 @@ namespace bb {
 		void Stop(pid_t pid) {
 			kill(-pid, SIGTERM);
 			StoppedList().push_back({pid, Clock::now() + std::chrono::seconds(2)});
+		}
+
+		// The text as a file in memory, so that no program has to be waited for while it reads. -1 with errno on failure.
+		int InputFile(const std::string &text) {
+			const int file = memfd_create("bb-input", MFD_CLOEXEC);
+			for (std::size_t done = 0; file >= 0 && done < text.size();) {
+				const ssize_t n = write(file, text.data() + done, text.size() - done);
+				if (n < 0 && errno == EINTR)
+					continue;
+				if (n <= 0) {
+					const int error = errno;
+					close(file);
+					errno = error;
+					return -1;
+				}
+				done += static_cast<std::size_t>(n);
+			}
+			if (file >= 0)
+				lseek(file, 0, SEEK_SET);
+			return file;
 		}
 
 		class ProcessJob : public Job {
@@ -116,6 +137,16 @@ namespace bb {
 			argv.push_back(const_cast<char *>(arg.c_str()));
 		argv.push_back(nullptr);
 
+		const int given = spec.input.empty() ? -1 : InputFile(spec.input);
+		if (given < 0 && !spec.input.empty())
+			throw std::runtime_error(std::string("cannot pass on the input: ") + std::strerror(errno));
+		struct Closer {
+			int file;
+			~Closer() {
+				if (file >= 0)
+					close(file);
+			}
+		} const closer{given};
 		int output[2], failure[2]; // `failure` closes on exec, or carries errno when the start fails
 		if (pipe2(output, O_CLOEXEC) != 0)
 			throw std::runtime_error(std::string("cannot make a pipe: ") + std::strerror(errno));
@@ -137,7 +168,7 @@ namespace bb {
 			sigset_t none;
 			sigemptyset(&none);
 			sigprocmask(SIG_SETMASK, &none, nullptr);
-			const int input = open("/dev/null", O_RDONLY);
+			const int input = given >= 0 ? given : open("/dev/null", O_RDONLY);
 			if (input >= 0 && dup2(input, 0) == 0 && dup2(output[1], 1) == 1 && dup2(output[1], 2) == 2 &&
 			    (spec.directory.empty() || chdir(spec.directory.c_str()) == 0))
 				execvp(argv[0], argv.data());

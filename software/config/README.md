@@ -10,6 +10,8 @@ The agent reads these files when it runs. It finds this folder through `--config
 | [`display.conf`](display.conf) | How the [display](../display/README.md) looks, and which face goes with which command and state |
 | `display.local.conf` | Your own settings for the display, over those in `display.conf`. Git ignores it |
 | [`face.txt`](face.txt) | The pictures, animations and expressions of BB's face |
+| [`llm.conf`](llm.conf) | The language models for [`do`](../llm/README.md), and what they may do |
+| `llm.local.conf` | Your own settings over those in `llm.conf`. Git ignores it |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
 | [`behaviours/`](behaviours/) | Behaviour libraries, loaded at the start ([behaviours](../agent/tasks/README.md#behaviours)) |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
@@ -63,3 +65,24 @@ Make a key file that only the agent's user can read, with a line as the API's do
 mkdir -p ~/.config/bb
 (umask 077 && cat > ~/.config/bb/weather.key)   # type: Authorization: Bearer YOUR_KEY, then Enter and Ctrl-D
 ```
+
+## llm.conf
+
+The language models that [`do`](../llm/README.md) uses. A setting in `llm.local.conf` replaces the same one in `llm.conf`; the others stay. Both are read again for every `do`. For example, `llm.local.conf` for a model on your PC:
+
+```ini
+[backend local]
+url = http://192.0.2.10:11434/v1
+```
+
+| Setting of a `[backend NAME]` | Meaning |
+| --- | --- |
+| `url` | The address of an OpenAI-style server, such as Ollama, up to and with `/v1` |
+| `model` | The model's name there |
+| `effort` | How much the model thinks before it answers. `none` is fastest. Left out: as the model does by itself |
+| `timeout` | Seconds for a whole answer, with the time to load the model; else 30 |
+| `private` | `yes` for a server of your own: BB checks that it answers before each request, and tells it the names of displays and speakers. Else `no` |
+
+`use` in `[route command]` lists the backends for `do`, with commas between them. BB tries them in this order until one gives a usable answer.
+
+`[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do` or `yes`.

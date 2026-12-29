@@ -29,6 +29,9 @@ namespace bb {
 
 		void Poll();
 
+		// How many commands that are not `quiet` came from there so far.
+		std::uint64_t Count(Source source) const;
+
 	  private:
 		struct Running {
 			std::string line;
@@ -45,6 +48,7 @@ namespace bb {
 		const CommandRegistry &commands_;
 		Status &status_;
 		std::map<std::uint64_t, Running> running_;
+		std::map<Source, std::uint64_t> counts_;
 		std::uint64_t next_id_ = 1;
 	};
 } // namespace bb

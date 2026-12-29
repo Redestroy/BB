@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <functional>
 #include <pwd.h>
 #include <set>
 #include <sstream>
@@ -12,17 +11,12 @@
 #include <unistd.h>
 
 #include "bb/Agent.h"
+#include "bb/ConfigFile.h"
 #include "bb/Text.h"
 
 namespace bb {
 	namespace {
-		using Set = std::function<void(const std::string &key, const std::string &value)>;
-
-		std::string Trim(const std::string &text) {
-			const char *const space = " \t\r";
-			const std::size_t start = text.find_first_not_of(space);
-			return start == std::string::npos ? "" : text.substr(start, text.find_last_not_of(space) - start + 1);
-		}
+		using Set = SetValue;
 
 		bool StartsWith(const std::string &text, const std::string &start) {
 			return text.compare(0, start.size(), start) == 0;
@@ -142,44 +136,15 @@ namespace bb {
 			}
 			throw std::runtime_error("a section is [player TYPE], [program NAME] or [api NAME]");
 		}
-
-		void ReadInto(const Agent &agent, CommandConfig &config, const std::string &file) {
-			std::istringstream text(agent.ReadFile(file));
-			std::set<std::string> seen;
-			Set set;
-			std::string line;
-			for (int number = 1; std::getline(text, line); ++number) {
-				try {
-					line = Trim(line);
-					if (line.empty() || line[0] == '#')
-						continue;
-					if (line[0] == '[') {
-						if (line.back() != ']')
-							throw std::runtime_error("missing ]");
-						if (!seen.insert(line).second)
-							throw std::runtime_error(line + " is there twice");
-						set = OpenSection(agent, config, line.substr(1, line.size() - 2));
-						continue;
-					}
-					const std::size_t equals = line.find('=');
-					if (equals == std::string::npos)
-						throw std::runtime_error("expected NAME = VALUE");
-					if (!set)
-						throw std::runtime_error("a setting before the first section");
-					set(Trim(line.substr(0, equals)), Trim(line.substr(equals + 1)));
-				} catch (const std::exception &e) {
-					throw std::runtime_error(file + " line " + std::to_string(number) + ": " + e.what());
-				}
-			}
-		}
 	} // namespace
 
 	CommandConfig ReadCommandConfig(const Agent &agent) {
 		CommandConfig config;
-		ReadInto(agent, config, "commands.conf");
+		const auto open = [&](const std::string &header) { return OpenSection(agent, config, header); };
+		ReadConfigFile(agent, "commands.conf", open);
 		const std::string local = "commands.local.conf";
 		if (std::filesystem::exists(agent.Path(local)))
-			ReadInto(agent, config, local);
+			ReadConfigFile(agent, local, open);
 		for (const auto &[type, run] : config.players)
 			if (std::find(run.begin(), run.end(), "{file}") == run.end())
 				throw std::runtime_error("[player " + type + "] needs a run setting with {file}");
