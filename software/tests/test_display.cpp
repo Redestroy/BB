@@ -247,9 +247,10 @@ TEST_CASE("faces are made of parts with animations") {
 	CHECK(pixel(99, 1) == kBlack);
 	CHECK(pixel(99, 6) == kClear);
 
-	for (const std::string bad : {"", "size 4 1", "size 4 1\nframe f", "frame f\nx\n", "animation a\nf 10\n", "jump",
-	                              "size 4 1\nexpression idle\nnose f\n", "frame f\nbox red 0 0 1 1\n",
-	                              "frame f\nline face 3 1 1 2\n", "frame f\nellipse face 1 1 nan 1\n", "frame f\nround face 2 1 1 2 2\n"})
+	for (const std::string bad :
+	     {"", "size 4 1", "size 4 1\nframe f", "frame f\nx\n", "animation a\nf 10\n", "jump",
+	      "size 4 1\nexpression idle\nnose f\n", "frame f\nbox red 0 0 1 1\n", "frame f\nline face 3 1 1 2\n",
+	      "frame f\nellipse face 1 1 nan 1\n", "frame f\nround face 2 1 1 2 2\n"})
 		CHECK_THROWS_AS(Face(bad, kWhite, kBlack), std::runtime_error);
 }
 
@@ -428,6 +429,31 @@ TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
 	CHECK(f.Areas(8)[1] > hello);
 	CHECK(f.ui->Press({Key::Kind::CANCEL, {}}).kind == Ui::Action::Kind::CANCEL);
 	CHECK(f.ui->Press({Key::Kind::QUIT, {}}).kind == Ui::Action::Kind::QUIT);
+}
+
+TEST_CASE("only what changes is drawn and sent") {
+	UiFixture f;
+	const auto writes = [&](double from, double to) {
+		const int before = f.sent.writes;
+		for (double now = from; now < to; now += 0.05) {
+			f.status.uptime = now;
+			f.status.metrics.temperature = 40 + static_cast<int>(now * 7) % 5;
+			f.ui->SetStatus(f.status, now);
+			f.ui->Draw(*f.display, now);
+			f.display->Show();
+		}
+		return f.sent.writes - before;
+	};
+	f.ui->SetKeyboard(true);
+	writes(0, 0.4);
+	CHECK(writes(0.55, 0.95) == 1); // the cursor
+	CHECK(writes(1.05, 1.45) == 1);
+	CHECK(writes(1.45, 2.65) <= 3); // the eyes stay open for 2.8 s
+	f.status.message = "hello";
+	CHECK(writes(2.65, 2.7) == 1);
+	f.ui->Press(Text("a"));
+	CHECK(writes(2.7, 2.75) == 1);
+	CHECK(writes(2.75, 3.1) > 2); // a blink
 }
 
 TEST_CASE("tree and task views take the place of the face for a while") {

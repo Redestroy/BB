@@ -36,6 +36,7 @@ namespace bb::display {
 
 	Ui::Action Ui::Press(const Key &key) {
 		using Kind = Action::Kind;
+		++revision_;
 		keyboard_ = true;
 		if (key.kind == Key::Kind::QUIT)
 			return {Kind::QUIT, {}};
@@ -87,11 +88,28 @@ namespace bb::display {
 		return {Kind::RUN, line};
 	}
 
+	void Ui::SetKeyboard(bool connected) {
+		revision_ += connected != keyboard_;
+		keyboard_ = connected;
+	}
+
+	void Ui::SetLost() {
+		revision_ += connected_;
+		connected_ = false;
+	}
+
 	void Ui::SetStatus(const Status &status, double now) {
 		if (status.message != status_.message || !connected_) {
 			message_since_ = now;
 			output_.clear(); // the newest text counts
 		}
+		// The time and the measurements change all the time, and are not in any text.
+		const auto shown = [](Status s) {
+			s.uptime = 0;
+			s.metrics = {};
+			return WriteStatus(s);
+		};
+		revision_ += !connected_ || shown(status) != shown(status_);
 		connected_ = true;
 		status_ = status;
 		if (!mood_.Update(status, now))
@@ -106,6 +124,7 @@ namespace bb::display {
 	}
 
 	void Ui::Output(const std::string &line, bool last, double now) {
+		++revision_;
 		if (command_line_) {
 			Print(line);
 			return;
@@ -119,6 +138,7 @@ namespace bb::display {
 	}
 
 	void Ui::Ended(const std::string &command, const Result &result, bool last) {
+		++revision_;
 		if (last)
 			last_ = command + ": " + (result.ok ? "ok" : "error") + (result.message.empty() ? "" : ", " + result.message);
 		if (command_line_ && (!result.ok || !result.message.empty()))
@@ -132,14 +152,50 @@ namespace bb::display {
 			printed_.erase(printed_.begin(), printed_.end() - static_cast<std::ptrdiff_t>(kMostPrinted));
 	}
 
+	std::vector<double> Ui::TextKey(double now) const {
+		const auto page = [&](double since) { return std::floor((now - since) / settings_.page_time); };
+		return {static_cast<double>(revision_),
+		        std::fmod(now, 1.0) < 0.5 ? 1.0 : 0.0,
+		        static_cast<double>(ShownView(now)),
+		        page(message_since_),
+		        page(output_since_),
+		        page(view_from_)};
+	}
+
 	void Ui::Draw(PixelDisplay &display, double now) {
-		Image &picture = display.Layer(0), &text = display.Layer(1);
-		picture.Fill(kClear);
-		text.Fill(kClear);
-		if (command_line_) {
-			DrawCommandLine(text, now);
-			return;
+		if (std::vector<double> key = TextKey(now); key != text_drawn_) {
+			Image &text = display.Layer(1);
+			text.Fill(kClear);
+			if (command_line_)
+				DrawCommandLine(text, now);
+			else
+				DrawText(text, now);
+			text_drawn_ = std::move(key);
 		}
+
+		std::vector<const void *> shown;
+		const bool visible = !command_line_ && ShownView(now) == View::FACE;
+		if (visible) {
+			face_.Wear(connected_ ? mood_.Expressions(now) : std::vector<std::string>{"idle", "asleep"}, now);
+			shown = face_.Shown(now);
+		}
+		shown.push_back(visible ? this : nullptr); // so that no face differs from nothing drawn yet
+		if (shown == face_drawn_)
+			return;
+		Image &picture = display.Layer(0);
+		picture.Fill(kClear);
+		if (visible)
+			face_.Draw(picture, PictureArea(picture.GetSize()), now);
+		face_drawn_ = std::move(shown);
+	}
+
+	Rect Ui::PictureArea(Size size) {
+		const int lines = 2 * (Font::Small().Height() + kLeading) + kMargin;
+		const int subtitles = kSubtitleLines * (Font::Large().Height() + kLeading) + kMargin;
+		return {kMargin, kMargin, size.width - 2 * kMargin, size.height - lines - subtitles - kMargin};
+	}
+
+	void Ui::DrawText(Image &text, double now) const {
 		// The typed line and the last command, on a darker strip.
 		const Font &font = Font::Small();
 		const int line = font.Height() + kLeading, columns = (text.Width() - 2 * kMargin) / font.Width();
@@ -166,13 +222,8 @@ namespace bb::display {
 		y -= kMargin + subtitles;
 		DrawSubtitles(text, {kMargin, y, text.Width() - 2 * kMargin, subtitles}, now);
 
-		const Rect area{kMargin, kMargin, text.Width() - 2 * kMargin, y - kMargin};
 		if (const View view = ShownView(now); view != View::FACE)
-			DrawView(text, area, view, now);
-		else {
-			face_.Wear(connected_ ? mood_.Expressions(now) : std::vector<std::string>{"idle", "asleep"}, now);
-			face_.Draw(picture, area, now);
-		}
+			DrawView(text, PictureArea(text.GetSize()), view, now);
 	}
 
 	void Ui::DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const {

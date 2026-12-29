@@ -28,7 +28,8 @@ namespace bb::display {
 		PixelDisplay(std::unique_ptr<ScreenPort> port, const DisplayOptions &options);
 
 		Size GetSize() const { return options_.frame; }
-		// A layer has the size of the frame. It is made, clear, when it is first used, and keeps what is drawn on it.
+		// A layer has the size of the frame. It is made, clear, when it is first used, and keeps what is drawn on it. Get it
+		// again for every change: Show does nothing when no layer was asked for since the last time.
 		Image &Layer(int level);
 
 		// Brings the layers to the screen. Sends only the rows that have changed, so it costs little when nothing has.
@@ -46,6 +47,7 @@ namespace bb::display {
 		Image picture_;              // of the size of the screen
 		std::vector<int> column_of_; // for every screen column the frame column, or -1 outside the frame
 		std::vector<int> row_of_;
-		bool all_ = true; // the screen has to get every row
+		bool touched_ = true; // a layer may have changed
+		bool all_ = true;     // the screen has to get every row
 	};
 } // namespace bb::display

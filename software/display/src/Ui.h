@@ -30,14 +30,15 @@ namespace bb::display {
 
 		// A key, and what the program has to do about it.
 		Action Press(const Key &key);
-		void SetKeyboard(bool connected) { keyboard_ = connected; }
+		void SetKeyboard(bool connected);
 
 		void SetStatus(const Status &status, double now);
-		void SetLost() { connected_ = false; }
+		void SetLost();
 		// What comes of the command from the last RUN. For older ones, `last` is false.
 		void Output(const std::string &line, bool last, double now);
 		void Ended(const std::string &command, const Result &result, bool last);
 
+		// Draws only what is different from the last time, on the same display.
 		void Draw(PixelDisplay &display, double now);
 
 		bool CommandLine() const { return command_line_; }
@@ -51,6 +52,9 @@ namespace bb::display {
 		void DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const;
 		void Print(const std::string &text);
 		void DrawView(Image &image, const Rect &area, View view, double now) const;
+		static Rect PictureArea(Size size); // of the face and the views
+		std::vector<double> TextKey(double now) const;
+		void DrawText(Image &image, double now) const;
 		void DrawSubtitles(Image &image, const Rect &area, double now) const;
 		void DrawCommandLine(Image &image, double now) const;
 		std::vector<Line> TreeLines() const;
@@ -76,5 +80,10 @@ namespace bb::display {
 		std::string last_;                 // the last typed command with its result
 		std::vector<std::string> printed_; // in command line mode
 		int scrolled_ = 0;                 // lines back from the end
+
+		// What was drawn last, to leave out what would look the same: drawing takes much of the Jetson's time.
+		unsigned revision_ = 1; // goes up with everything that may change a text, except for time
+		std::vector<double> text_drawn_;
+		std::vector<const void *> face_drawn_;
 	};
 } // namespace bb::display

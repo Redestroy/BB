@@ -265,12 +265,12 @@ pupil.small 180
 pupil.slit 0
 
 animation pupil.shiver
-pupil.dot1 80
-pupil.dot2 80
+pupil.dot1 150
+pupil.dot2 150
 
 animation slot.worried3
-slot.worried3a 80
-slot.worried3b 80
+slot.worried3a 150
+slot.worried3b 150
 
 animation lid.idle
 lid.open 2800
@@ -302,8 +302,8 @@ mouth.whistle1 350
 mouth.whistle2 350
 
 animation mouth.chill
-mouth.chill1 90
-mouth.chill2 90
+mouth.chill1 150
+mouth.chill2 150
 
 animation note
 note1 350

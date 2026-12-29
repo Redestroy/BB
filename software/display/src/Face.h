@@ -18,6 +18,8 @@ namespace bb::display {
 		// The expressions to wear, each on top of those before it. Unknown ones are left out. The animations start again
 		// when the list is another one than before.
 		void Wear(const std::vector<std::string> &expressions, double now);
+		// What Draw would draw. As long as it is the same, so is the face.
+		std::vector<const void *> Shown(double now) const;
 		// Draws the face at a time, in seconds, as large as fits and in the middle of the area.
 		void Draw(Image &image, const Rect &area, double now) const;
 
@@ -43,6 +45,7 @@ namespace bb::display {
 		};
 		static Shape ReadShape(const std::string &line, Color color, Color background);
 		const Frame *FrameAt(const std::string &animation, double age) const;
+		const Frame *FrameOf(const Part &part, double now) const; // or null
 
 		double width_ = 0, height_ = 0;
 		std::vector<Part> parts_;
