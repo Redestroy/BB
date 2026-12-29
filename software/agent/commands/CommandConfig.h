@@ -26,6 +26,7 @@ namespace bb {
 	};
 
 	struct CommandConfig {
+		std::map<std::string, std::vector<std::string>> players; // the program for a type of file, by its extension
 		std::map<std::string, ProgramConfig> programs;
 		std::map<std::string, ApiConfig> apis;
 	};
