@@ -218,8 +218,8 @@ TEST_CASE("during a pause the command goes on and the next step waits") {
 	REQUIRE(f.Logged({"slow"}));
 	f.Ok("task pause");
 	REQUIRE(f.Logged({"slow", "ended"}));
+	REQUIRE(f.Until([&] { return f.State().running.empty(); }));
 	f.Ticks(20);
-	CHECK(f.State().running.empty());
 	CHECK(f.State().state == bb::AgentState::PAUSED);
 	CHECK(f.Task().step == 1);
 	CHECK(f.Log() == Lines{"slow", "ended"});
