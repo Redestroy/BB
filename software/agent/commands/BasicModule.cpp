@@ -62,7 +62,7 @@ namespace bb {
 			const std::string device = TakeDevice(args);
 			if (args.size() != 1)
 				return Result::Error("usage: play [--on SPEAKER] FILE");
-			const std::string file = agent.Path(args[0]);
+			const std::string file = agent.Path(args[0], call.network);
 			struct stat info;
 			if (stat(file.c_str(), &info) != 0)
 				return Result::Error("cannot play " + file + ": " + std::strerror(errno));

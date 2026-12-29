@@ -32,14 +32,13 @@ namespace bb {
 		// MRS calls this in every tick until it returns something other than RUNNING.
 		MRS::Device::ActionStatus Apply(const MRS::Device::Action &action, double) override {
 			const auto number = static_cast<std::int64_t>(action.arg);
-			const std::string *line = action.code == kRunAction ? owner_.Find(number) : nullptr;
-			if (!line)
+			if (action.code != kRunAction || !owner_.Find(number))
 				return MRS::Device::ActionStatus::REJECTED;
 			const std::string task = owner_.head_.Controller().Executor().StackLabels(true).back();
 			if (run_ && (run_->number != number || run_->task != task))
 				Cancel();
 			if (!run_)
-				Start(number, task, *line);
+				Start(number, task);
 			if (!run_->result)
 				return MRS::Device::ActionStatus::RUNNING;
 			const Result result = *run_->result;
@@ -72,12 +71,12 @@ namespace bb {
 			std::optional<Result> result;
 		};
 
-		void Start(std::int64_t number, const std::string &task, const std::string &line) {
+		void Start(std::int64_t number, const std::string &task) {
 			// Shared with the callback, which a cancelled command also calls.
 			run_ = std::make_shared<Run>(Run{number, task, 0, {}});
 			std::vector<std::string> &output = owner_.status_.task_output;
 			run_->id = owner_.runner_.Run(
-			    line, Source::TASK,
+			    owner_.lines_[static_cast<std::size_t>(number - 1)],
 			    [&output, first = true](const std::string &text) mutable {
 				    if (first) // a command that prints nothing, such as show, leaves the output before it
 					    output.clear();
@@ -104,8 +103,8 @@ namespace bb {
 		head.Devices().Add("commands.bb", [this] { return std::make_unique<Node>(*this); });
 	}
 
-	std::int64_t TaskCommands::Add(const std::string &line) {
-		const auto known = numbers_.find(line);
+	std::int64_t TaskCommands::Add(const std::string &line, bool network) {
+		const auto known = numbers_.find({line, network});
 		if (known != numbers_.end())
 			return known->second;
 		std::vector<std::string> args;
@@ -123,14 +122,15 @@ namespace bb {
 			throw std::runtime_error(std::string(kRunAction) + " \"" + CleanLine(line) +
 			                         "\": a task can use only these commands: " + names);
 		}
-		lines_.push_back(line);
+		lines_.push_back({line, Source::TASK, {}, false, network});
 		const auto number = static_cast<std::int64_t>(lines_.size());
-		numbers_.emplace(line, number);
+		numbers_.emplace(std::make_pair(line, network), number);
 		return number;
 	}
 
 	const std::string *TaskCommands::Find(std::int64_t number) const {
-		return number >= 1 && number <= static_cast<std::int64_t>(lines_.size()) ? &lines_[static_cast<std::size_t>(number - 1)]
-		                                                                         : nullptr;
+		return number >= 1 && number <= static_cast<std::int64_t>(lines_.size())
+		           ? &lines_[static_cast<std::size_t>(number - 1)].line
+		           : nullptr;
 	}
 } // namespace bb

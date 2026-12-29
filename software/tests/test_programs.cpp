@@ -168,7 +168,7 @@ TEST_CASE("requests that break the protocol are refused") {
 		close(fd);
 		return answer;
 	};
-	CHECK(ask("network status\n") == "error a request starts with 'cli' or 'keyboard'\n");
+	CHECK(ask("voice status\n") == "error a request starts with 'cli', 'keyboard' or 'network'\n");
 	CHECK(ask("\n").find("error") == 0);
 	CHECK(ask("cli\n") == "error no command given\n");
 	CHECK(ask("cli " + std::string(70 * 1024, 'x')) == "error the command is too long\n");

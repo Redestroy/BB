@@ -1,6 +1,8 @@
 #include "bb/Agent.h"
 
+#include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -30,8 +32,18 @@ namespace bb {
 		ReapProcesses(true);
 	}
 
-	std::string Agent::Path(const std::string &path) const {
-		return !path.empty() && path[0] == '/' ? path : config_dir_ + "/" + path;
+	std::string Agent::Path(const std::string &path, bool network) const {
+		const std::string full = !path.empty() && path[0] == '/' ? path : config_dir_ + "/" + path;
+		if (network) {
+			// Links are followed first. The message is the same whether the file exists or not.
+			std::error_code error;
+			const auto folder = std::filesystem::canonical(config_dir_, error);
+			const auto file = error ? folder : std::filesystem::weakly_canonical(full, error);
+			if (error || std::mismatch(folder.begin(), folder.end(), file.begin(), file.end()).first != folder.end())
+				throw std::runtime_error("a command from the network can use only files in BB's config folder");
+			return file.string();
+		}
+		return full;
 	}
 
 	std::string Agent::ReadFile(const std::string &path) const {

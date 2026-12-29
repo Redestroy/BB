@@ -27,7 +27,7 @@ BB is meant to fill the head node role for the robot body it is connected to.
 
 ## Status
 
-BB is in early development. The [agent](software/) runs commands and MRS tasks, and shows the devices connected to it. The [display program](software/display/) gives it a face. Documentation is added as parts are implemented.
+BB is in early development. The [agent](software/) runs commands and MRS tasks, and shows the devices connected to it. The [display program](software/display/) gives it a face, and devices on the local network can [send it commands](software/network/). Documentation is added as parts are implemented.
 
 ## License
 

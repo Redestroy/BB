@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "bb/CommandRunner.h"
@@ -31,7 +32,8 @@ namespace bb {
 
 		// The number that stands for this command line in an action. Throws std::runtime_error, with a message for the
 		// user, when it is not a command that tasks may use.
-		std::int64_t Add(const std::string &line);
+		// `network`: see Request in Protocol.h.
+		std::int64_t Add(const std::string &line, bool network = false);
 		// The command line of a number, or null.
 		const std::string *Find(std::int64_t number) const;
 
@@ -46,8 +48,8 @@ namespace bb {
 		HeadNode &head_;
 		Status &status_;
 		// Kept as long as the agent runs, because tasks can be loaded again; the same text is kept once.
-		std::vector<std::string> lines_;
-		std::map<std::string, std::int64_t> numbers_;
+		std::vector<Request> lines_;
+		std::map<std::pair<std::string, bool>, std::int64_t> numbers_;
 		std::string error_;
 	};
 } // namespace bb

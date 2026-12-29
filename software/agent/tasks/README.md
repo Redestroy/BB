@@ -25,7 +25,7 @@ What to know:
 - **Time goes on during a pause.** MRS counts a wait from when it began, so a 5 s wait that is paused for longer ends right after `task resume`.
 - BB has no MRS behaviours yet, so a task whose start condition is false fails at once. Put a wait in the actions (`A_W`), not in the start condition.
 - A condition can ask how another task of the set ended: `C_S op.1 DONE`.
-- Tasks come only from the local command line.
+- Tasks come from the local command line, or [over the network](../../network/README.md) from a device with a key.
 
 ## BB commands in tasks
 
@@ -63,4 +63,4 @@ A_4: A_N/
 | [`TaskSelector.h`](TaskSelector.h) | The selection algorithms. So far only `order`; add others here |
 | [`TaskModule.cpp`](TaskModule.cpp) | The commands, which join these parts |
 
-A new source of tasks, such as the network later, makes a `TaskSet` and gives it to `TaskRunner::Load` or `Add`.
+A new source of tasks makes a `TaskSet` and gives it to `TaskRunner::Load` or `Add`.

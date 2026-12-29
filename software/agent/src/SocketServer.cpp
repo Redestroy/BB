@@ -15,6 +15,7 @@
 namespace bb {
 	namespace {
 		constexpr std::size_t kMaxConnections = 16;
+		constexpr std::size_t kMaxRequest = kMaxLine + kMaxText;
 		constexpr std::size_t kMaxUnread = 4 * 1024 * 1024; // bytes a client may leave unread before it is dropped
 
 		[[noreturn]] void Fail(const std::string &what) {
@@ -93,7 +94,7 @@ namespace bb {
 		fds.push_back({room ? listener_ : -1, POLLIN, 0});
 		for (const auto &[id, c] : connections_) {
 			// A client that sends more than one request ahead has to wait.
-			const short in = c.in.size() <= kMaxLine ? POLLIN : 0;
+			const short in = c.in.size() <= kMaxRequest ? POLLIN : 0;
 			fds.push_back({c.fd, static_cast<short>(in | (c.out.empty() ? 0 : POLLOUT)), 0});
 			ids.push_back(id);
 		}
@@ -127,7 +128,7 @@ namespace bb {
 
 	void SocketServer::Read(Connection &c) {
 		char data[4096];
-		while (!c.closed && c.in.size() <= kMaxLine) {
+		while (!c.closed && c.in.size() <= kMaxRequest) {
 			const ssize_t n = recv(c.fd, data, sizeof data, 0);
 			if (n > 0)
 				c.in.append(data, static_cast<std::size_t>(n));
@@ -152,20 +153,22 @@ namespace bb {
 				}
 				return;
 			}
-			const std::string request = c.in.substr(0, end);
-			c.in.erase(0, end + 1);
-			const std::size_t space = request.find(' ');
-			const std::string source = request.substr(0, space);
-			const std::string line = space == std::string::npos ? "" : request.substr(space + 1);
-			// Only what local people type may come in here. Later sources get their own way in, with its own login.
-			if (source != Name(Source::CLI) && source != Name(Source::KEYBOARD)) {
-				Send(id, "error a request starts with 'cli' or 'keyboard'");
+			Request request;
+			std::size_t text_size = 0;
+			try {
+				request = ReadRequest(c.in.substr(0, end), text_size);
+			} catch (const std::invalid_argument &e) {
+				Send(id, std::string("error ") + e.what());
+				c.in.erase(0, end + 1);
 				continue;
 			}
+			if (c.in.size() - (end + 1) < text_size)
+				return; // the rest of its text is still to come
+			request.text = c.in.substr(end + 1, text_size);
+			c.in.erase(0, end + 1 + text_size);
 			c.busy = true;
 			c.command = runner_.Run(
-			    line, source == Name(Source::CLI) ? Source::CLI : Source::KEYBOARD,
-			    [this, id](const std::string &text) { Send(id, "| " + text); },
+			    request, [this, id](const std::string &text) { Send(id, "| " + text); },
 			    [this, id](const Result &result) {
 				    Send(id, std::string(result.ok ? "ok" : "error") + (result.message.empty() ? "" : " " + result.message));
 				    const auto it = connections_.find(id);

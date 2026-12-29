@@ -30,7 +30,8 @@ namespace bb {
 
 		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
 		// does not know the folder a command was typed in.
-		std::string Path(const std::string &path) const;
+		// With `network` (Call::network) it has to be in that folder, or this throws std::runtime_error.
+		std::string Path(const std::string &path, bool network = false) const;
 		// The whole file. Throws std::runtime_error.
 		std::string ReadFile(const std::string &path) const;
 
