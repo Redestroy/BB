@@ -4,9 +4,9 @@
 #include <cstdlib>
 #include <exception>
 #include <string>
-#include <unistd.h>
 
 #include "bb/Agent.h"
+#include "bb/Config.h"
 #include "bb/Modules.h"
 #include "bb/SocketServer.h"
 
@@ -19,16 +19,6 @@ namespace {
 	volatile std::sig_atomic_t stop = 0;
 	void OnSignal(int) {
 		stop = 1;
-	}
-
-	std::string DefaultConfig() {
-		if (const char *folder = std::getenv("BB_CONFIG"); folder && *folder)
-			return folder;
-		char path[4096];
-		const ssize_t n = readlink("/proc/self/exe", path, sizeof path);
-		std::string program(path, n > 0 ? static_cast<std::size_t>(n) : 0);
-		program.erase(program.rfind('/') + 1);
-		return program + "../share/bb";
 	}
 } // namespace
 
@@ -48,7 +38,7 @@ int main(int argc, char **argv) {
 		*value = argv[++i];
 	}
 	if (config.empty())
-		config = DefaultConfig();
+		config = bb::DefaultConfigFolder();
 	if (socket.empty())
 		socket = bb::DefaultSocketPath();
 

@@ -1,0 +1,485 @@
+// The display program, without an agent and a screen: drawing, resizing, the face, its rules, the keyboard and the layout.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <fstream>
+#include <sstream>
+#include <unistd.h>
+
+#include "Face.h"
+#include "Input.h"
+#include "Keyboard.h"
+#include "Mood.h"
+#include "Settings.h"
+#include "Ui.h"
+#include "bb/display/PixelDisplay.h"
+
+using namespace bb::display;
+using Names = std::vector<std::string>;
+
+namespace {
+	constexpr Color kRed = 0xFFFF0000, kBlue = 0xFF0000FF;
+
+	std::string Config(const std::string &name) {
+		std::ifstream in(std::string(BB_SOURCE_DIR) + "/config/" + name);
+		std::ostringstream text;
+		text << in.rdbuf();
+		return text.str();
+	}
+
+	// A screen that keeps what it was sent.
+	struct Sent {
+		Image picture;
+		int writes = 0, first = 0, rows = 0;
+		bool ready = true;
+	};
+	struct TestScreen : ScreenPort {
+		TestScreen(Size s, Sent &o) : size(s), out(o) {}
+		Size GetSize() const override { return size; }
+		void Write(const Image &picture, int first, int rows) override {
+			out.picture = picture;
+			++out.writes;
+			out.first = first;
+			out.rows = rows;
+		}
+		bool Ready() override { return out.ready; }
+		Size size;
+		Sent &out;
+	};
+
+	Key Text(const std::string &text) {
+		return {Key::Kind::TEXT, text};
+	}
+
+	int Lit(const Image &image, int top, int bottom) {
+		int lit = 0;
+		for (int y = top; y < bottom; ++y)
+			for (int x = 0; x < image.Width(); ++x)
+				lit += image.Pixel(x, y) != kBlack && image.Pixel(x, y) != kClear;
+		return lit;
+	}
+} // namespace
+
+TEST_CASE("drawing stays inside the picture") {
+	Image image(4, 3);
+	image.FillRect({-5, -5, 7, 7}, kRed);
+	CHECK(image.Pixel(1, 1) == kRed);
+	CHECK(image.Pixel(2, 1) == kClear);
+	image.SetPixel(9, 9, kRed);
+	CHECK(image.Pixel(9, 9) == kClear);
+	image.DrawLine({0, 2}, {30, 2}, kBlue);
+	CHECK(image.Pixel(3, 2) == kBlue);
+	image.DrawRect({-1, -1, 100, 100}, kBlue);
+	image.DrawText({2, 1}, "W\xC4\x81\xFF", Font::Small(), kRed);
+}
+
+TEST_CASE("a region is copied, enlarged and mirrored, without its clear pixels") {
+	Image from(3, 1);
+	from.SetPixel(1, 0, kRed);
+	from.SetPixel(2, 0, kBlue);
+	Image to(4, 2, kWhite);
+	to.Draw({0, 0}, from, {1, 0, 2, 1}, 2);
+	CHECK(to.Pixel(1, 1) == kRed);
+	CHECK(to.Pixel(2, 0) == kBlue);
+	to = Image(3, 1, kWhite);
+	to.Draw({0, 0}, from, 1, true);
+	CHECK(to.Pixel(0, 0) == kBlue);
+	CHECK(to.Pixel(1, 0) == kRed);
+	CHECK(to.Pixel(2, 0) == kWhite);
+}
+
+TEST_CASE("shapes have the size they should, without in-between colours") {
+	const auto count = [](const Image &image) {
+		int red = 0;
+		for (int y = 0; y < image.Height(); ++y)
+			for (int x = 0; x < image.Width(); ++x) {
+				CHECK((image.Pixel(x, y) == kRed || image.Pixel(x, y) == kClear));
+				red += image.Pixel(x, y) == kRed;
+			}
+		return red;
+	};
+	Image image(60, 40);
+	image.FillEllipse({30, 20}, 20, 10, kRed);
+	CHECK(count(image) == doctest::Approx(628).epsilon(0.02)); // pi * 20 * 10
+	CHECK(image.Pixel(10, 20) == kRed);
+	CHECK(image.Pixel(9, 20) == kClear);
+	image = Image(60, 40);
+	image.FillPolygon({{0, 0}, {10, 0}, {10, 10}, {0, 10}}, kRed);
+	CHECK(count(image) == 100);
+	image.Fill(kClear);
+	image.DrawStroke({{10, 10}, {30, 10}}, 4, kRed);
+	CHECK(count(image) == doctest::Approx(92.6).epsilon(0.06));
+	image.FillEllipse({-100, 900}, 50, 50, kRed); // outside
+	image.FillPolygon({{-50, -50}, {200, -50}, {200, 200}, {-50, 200}}, kRed);
+	CHECK(count(image) == 60 * 40);
+}
+
+TEST_CASE("text is UTF-8, also in Latvian") {
+	const std::string text = "burk\xC4\x81 \xE2\x82\xAC \xF0\x9F\x99\x82";
+	CHECK(Characters(text).size() == 9);
+	CHECK(Utf8(Characters(text)) == text);
+	CHECK(Characters("\xC4") == std::vector<char32_t>{'?'});
+	CHECK(Font::Large().Rows(0x101) != Font::Large().Rows('?'));
+	CHECK(Font::Small().Rows(0x1F642) == Font::Small().Rows('?'));
+	Image image(40, 32);
+	CHECK(image.DrawText({2, 2}, "ab", Font::Large(), kRed) == 30);
+	const int plain = Lit(image, 0, 32);
+	CHECK(plain > 50);
+	image.DrawText({2, 2}, "ab", Font::Large(), kRed, kBlue, 1);
+	CHECK(Lit(image, 0, 32) > plain); // the outline goes around the letters, not over them
+	int red = 0;
+	for (int y = 0; y < 32; ++y)
+		for (int x = 0; x < 40; ++x)
+			red += image.Pixel(x, y) == kRed;
+	CHECK(red == plain);
+}
+
+TEST_CASE("long lines break between words") {
+	CHECK(Wrap("one two three", 7) == Names{"one two", "three"});
+	CHECK(Wrap("abcdefgh", 3) == Names{"abc", "def", "gh"});
+	CHECK(Wrap("a\n\nb", 9) == Names{"a", "", "b"});
+	CHECK(Wrap("", 9) == Names{""});
+	CHECK(Shorten("abcdef", 5) == "ab...");
+	CHECK(Shorten("abcde", 5) == "abcde");
+}
+
+TEST_CASE("layers become one frame that is enlarged in whole steps") {
+	Sent sent;
+	PixelDisplay display(std::make_unique<TestScreen>(Size{7, 5}, sent), {{3, 2}, 0, false, kBlack});
+	display.Layer(1).SetPixel(0, 0, kRed);
+	display.Layer(0).Fill(kBlue);
+	display.Show();
+	CHECK(sent.rows == 5);
+	CHECK(sent.picture.Pixel(0, 0) == kRed);
+	CHECK(sent.picture.Pixel(1, 1) == kRed);
+	CHECK(sent.picture.Pixel(2, 0) == kBlue);
+	CHECK(sent.picture.Pixel(6, 0) == kBlack);
+	CHECK(sent.picture.Pixel(0, 4) == kBlack);
+
+	display.Show();
+	CHECK(sent.writes == 1); // nothing has changed
+	display.Layer(1).SetPixel(0, 1, kRed);
+	display.Show();
+	CHECK(sent.writes == 2);
+	CHECK(sent.first == 2);
+	CHECK(sent.rows == 2);
+
+	sent.ready = false;
+	display.Show();
+	CHECK(sent.writes == 2);
+	sent.ready = true;
+	display.Show(); // something else was on the screen
+	CHECK(sent.rows == 5);
+}
+
+TEST_CASE("the frame can be turned, stretched and made smaller") {
+	const auto show = [](Size screen, const DisplayOptions &options) {
+		Sent sent;
+		PixelDisplay display(std::make_unique<TestScreen>(screen, sent), options);
+		display.Layer(0).Fill(kBlue);
+		display.Layer(0).SetPixel(0, 0, kRed);
+		display.Show();
+		return sent.picture;
+	};
+	CHECK(show({2, 3}, {{3, 2}, 90}).Pixel(1, 0) == kRed);
+	CHECK(show({3, 2}, {{3, 2}, 180}).Pixel(2, 1) == kRed);
+	CHECK(show({2, 3}, {{3, 2}, 270}).Pixel(0, 2) == kRed);
+	CHECK(show({7, 5}, {{3, 2}, 0, true}).Pixel(6, 0) == kBlue);
+	CHECK(show({300, 200}, {{600, 400}}).Pixel(299, 199) == kBlue);
+	Sent sent;
+	CHECK_THROWS_AS(PixelDisplay(std::make_unique<TestScreen>(Size{3, 3}, sent), {{3, 3}, 45}), std::invalid_argument);
+}
+
+TEST_CASE("a picture file is a screen too") {
+	const std::string path = "/tmp/bb-display-" + std::to_string(getpid()) + ".ppm";
+	OpenScreen("file " + path + " 2x1")->Write(Image(2, 1, kRed), 0, 1);
+	std::ifstream in(path, std::ios::binary);
+	std::ostringstream text;
+	text << in.rdbuf();
+	CHECK(text.str() == std::string("P6\n2 1\n255\n\xFF\0\0\xFF\0\0", 17));
+	unlink(path.c_str());
+	for (const std::string bad : {"", "file", "file x", "file x 2x", "file x 0x5", "laser /dev/x", "framebuffer /no/such"})
+		CHECK_THROWS_AS(OpenScreen(bad), std::runtime_error);
+}
+
+TEST_CASE("the settings and the face in config fit together") {
+	Settings settings;
+	settings.Read(Config("display.conf"), "display.conf");
+	Face face(Config("face.txt"), settings.color, settings.display.background);
+	for (const auto &entry : settings.faces)
+		CHECK(face.Has(entry.second));
+	for (const char *state : {"idle", "asleep", "cold", "hot", "tired", "stress1", "stress2", "stress3"})
+		CHECK(face.Has(state));
+	CHECK(*FindCommand(settings.views, "task list") == View::TASK);
+	CHECK(FindCommand(settings.views, "task start") == nullptr);
+	CHECK(FindCommand(settings.faces, "player") == nullptr);
+
+	settings.Read("turn = 90\n", "x");
+	CHECK(settings.display.turn == 90);
+	for (const char *bad :
+	     {"turn = 45", "turn", "color = red", "size = 1", "text = 7", "frame = 3", "view x = y", "memory = 1 2", "hot ="})
+		CHECK_THROWS_AS(settings.Read(bad, "x"), std::runtime_error);
+}
+
+TEST_CASE("faces are made of parts with animations") {
+	const std::string text = "# it's a comment\nsize 8 4\npart a 0 0 4\npart b 4 0 4\n\nframe on\nbox face 0 0 2 4\n\n"
+	                         "frame off\nbox back 0 0 2 4\nbox #112233 2 0 2 4\n\n"
+	                         "animation wink\non 1000\noff 500\n\nanimation once\non 1000\noff 0\n\n"
+	                         "expression idle\na wink\nb on mirrored\n\nexpression x\na once\n\nexpression y\nb none\n";
+	Face face(text, kWhite, kBlack);
+	CHECK(face.Expressions() == Names{"idle", "x", "y"});
+	// Twice the size, in the middle of an area that is too wide.
+	const auto pixel = [&](double now, int x) {
+		Image image(20, 8);
+		face.Draw(image, {0, 0, 20, 8}, now);
+		CHECK(image.Pixel(1, 0) == kClear);
+		return image.Pixel(2 + 2 * x, 7);
+	};
+	face.Wear({"idle"}, 10);
+	CHECK(pixel(10.5, 1) == kWhite);
+	CHECK(pixel(10.5, 2) == kClear);
+	CHECK(pixel(10.5, 5) == kClear);
+	CHECK(pixel(10.5, 6) == kWhite); // mirrored
+	CHECK(pixel(11.2, 1) == kBlack);
+	CHECK(pixel(11.2, 2) == 0xFF112233);
+	CHECK(pixel(11.7, 1) == kWhite);
+	face.Wear({"idle", "x", "y", "unknown"}, 20);
+	CHECK(pixel(99, 1) == kBlack);
+	CHECK(pixel(99, 6) == kClear);
+
+	for (const std::string bad : {"", "size 4 1", "size 4 1\nframe f", "frame f\nx\n", "animation a\nf 10\n", "jump",
+	                              "size 4 1\nexpression idle\nnose f\n", "frame f\nbox red 0 0 1 1\n",
+	                              "frame f\nline face 3 1 1 2\n", "frame f\nellipse face 1 1 nan 1\n", "frame f\nround face 2 1 1 2 2\n"})
+		CHECK_THROWS_AS(Face(bad, kWhite, kBlack), std::runtime_error);
+}
+
+TEST_CASE("the face follows the commands and the machine") {
+	Settings settings;
+	settings.Read(Config("display.conf"), "display.conf");
+	Mood mood(settings);
+	bb::Status status;
+	status.activity = {4, "tree"};
+	CHECK_FALSE(mood.Update(status, 0)); // before the display was started
+	CHECK(mood.Expressions(0) == Names{"idle"});
+
+	// A short command keeps its face for three seconds.
+	status.activity = {5, "scan"};
+	CHECK(mood.Update(status, 10));
+	CHECK_FALSE(mood.Update(status, 11));
+	CHECK(mood.Expressions(12.9) == Names{"idle", "scan"});
+	CHECK(mood.Expressions(13.1) == Names{"idle"});
+
+	// A long one until it ends, with others in between.
+	status.activity = {6, "play a.wav"};
+	status.running = {"play a.wav"};
+	mood.Update(status, 20);
+	CHECK(mood.Expressions(60) == Names{"idle", "whistle"});
+	status.activity = {7, "help"};
+	mood.Update(status, 61);
+	CHECK(mood.Expressions(62) == Names{"idle", "blink"});
+	CHECK(mood.Expressions(65) == Names{"idle", "whistle"});
+	status.running.clear();
+	mood.Update(status, 66);
+	CHECK(mood.Expressions(66) == Names{"idle"});
+
+	// The states stay below the command, and do not flicker at their limits.
+	status.metrics.temperature = 71;
+	status.metrics.memory = 24;
+	status.metrics.battery = 5;
+	status.activity = {8, "exec x"};
+	mood.Update(status, 70);
+	CHECK(mood.Expressions(70) == Names{"idle", "stress2", "tired", "hot", "serious"});
+	status.metrics.temperature = 68;
+	status.metrics.memory = 26;
+	mood.Update(status, 80);
+	CHECK(mood.Expressions(80) == Names{"idle", "stress2", "tired", "hot"});
+	status.metrics.temperature = 10;
+	status.metrics.memory = 9;
+	status.metrics.battery.reset();
+	mood.Update(status, 90);
+	CHECK(mood.Expressions(90) == Names{"idle", "stress3", "cold"});
+
+	status.face = "whistle";
+	mood.Update(status, 91);
+	CHECK(mood.Expressions(91) == Names{"idle", "whistle"});
+}
+
+TEST_CASE("terminals send keys as sequences") {
+	KeyDecoder decoder;
+	auto keys = decoder.Feed("a\x1b[A\x1b[3~\x1b[[A\x1b[1;5C\r\x7f\x03\x11");
+	REQUIRE(keys.size() == 7);
+	CHECK(keys[0].text == "a");
+	CHECK(keys[1].kind == Key::Kind::UP);
+	CHECK(keys[2].kind == Key::Kind::DELETE);
+	CHECK(keys[3].kind == Key::Kind::ENTER);
+	CHECK(keys[4].kind == Key::Kind::BACKSPACE);
+	CHECK(keys[5].kind == Key::Kind::CANCEL);
+	CHECK(keys[6].kind == Key::Kind::QUIT);
+	CHECK(decoder.Feed("\xC4").empty());
+	CHECK(decoder.Feed("\x81").at(0).text == "\xC4\x81");
+	CHECK(decoder.Feed("\x1b").at(0).kind == Key::Kind::ESCAPE);
+	CHECK(decoder.Feed("\x1b[").empty());
+	CHECK(decoder.Feed("B").at(0).kind == Key::Kind::DOWN);
+}
+
+TEST_CASE("buttons and media keys are no keyboard") {
+	const std::string buttons = "N: Name=\"gpio-keys\"\nH: Handlers=kbd event1 \nB: EV=100003\n\n";
+	const std::string media = "N: Name=\"USB KB Consumer\"\nH: Handlers=kbd event3 \nB: EV=1f\n\n";
+	const std::string keyboard = "N: Name=\"USB KB\"\nH: Handlers=sysrq kbd event2 leds \nB: EV=120013\n\n";
+	CHECK_FALSE(HasKeyboard(""));
+	CHECK_FALSE(HasKeyboard(buttons + media));
+	CHECK(HasKeyboard(buttons + media + keyboard));
+}
+
+TEST_CASE("a line is edited and recalled") {
+	Input input;
+	for (const char *c : {"a", "c"})
+		input.Press(Text(c));
+	input.Press({Key::Kind::LEFT, {}});
+	input.Press(Text("\xC4\x81"));
+	CHECK(input.Press({Key::Kind::ENTER, {}}));
+	CHECK(input.Take() == "a\xC4\x81"
+	                      "c");
+	CHECK(input.Empty());
+	input.Press({Key::Kind::UP, {}});
+	input.Press({Key::Kind::UP, {}});
+	input.Press({Key::Kind::HOME, {}});
+	input.Press({Key::Kind::DELETE, {}});
+	int cursor = -1;
+	CHECK(input.Visible(10, cursor) == "\xC4\x81"
+	                                   "c");
+	CHECK(cursor == 0);
+	input.Press({Key::Kind::END, {}});
+	CHECK(input.Visible(2, cursor) == "c");
+	CHECK(cursor == 1);
+	input.Press({Key::Kind::DOWN, {}});
+	CHECK(input.Empty());
+	input.Press({Key::Kind::BACKSPACE, {}});
+}
+
+namespace {
+	struct UiFixture {
+		Settings settings;
+		Sent sent;
+		std::unique_ptr<PixelDisplay> display;
+		std::unique_ptr<Ui> ui;
+		bb::Status status;
+
+		UiFixture() {
+			settings.Read(Config("display.conf"), "display.conf");
+			display =
+			    std::make_unique<PixelDisplay>(std::make_unique<TestScreen>(settings.display.frame, sent), settings.display);
+			ui = std::make_unique<Ui>(settings, Face(Config("face.txt"), settings.color, settings.display.background));
+			ui->SetStatus(status, 0);
+		}
+		Ui::Action Type(const std::string &line) {
+			for (const char c : line)
+				ui->Press(Text(std::string(1, c)));
+			return ui->Press({Key::Kind::ENTER, {}});
+		}
+		// Coloured pixels in the face or view, the subtitles, the typed line and the last command.
+		std::vector<int> Areas(double now) {
+			ui->Draw(*display, now);
+			const auto count = [&](int top, int bottom) {
+				int pixels = 0;
+				for (int y = top; y < bottom; ++y)
+					for (int x = 0; x < 800; ++x)
+						for (const int layer : {0, 1}) {
+							const Color c = display->Layer(layer).Pixel(x, y);
+							pixels += c != kClear && c != settings.console && c != settings.display.background;
+						}
+				return pixels;
+			};
+			return {count(0, 350), count(350, 420), count(424, 446), count(448, 480)};
+		}
+	};
+} // namespace
+
+TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
+	UiFixture f;
+	auto areas = f.Areas(0.6);
+	CHECK(areas[0] > 5000);
+	CHECK(areas[1] == 0);
+	CHECK(areas[2] > 0); // "no keyboard"
+	CHECK(areas[3] == 0);
+	const int no_keyboard = areas[2];
+	f.ui->SetKeyboard(true);
+	CHECK(f.Areas(0.6)[2] < no_keyboard);
+
+	f.status.message = "hello";
+	f.ui->SetStatus(f.status, 1);
+	CHECK(f.Areas(1)[1] > 0);
+
+	const auto action = f.Type("help");
+	CHECK(action.kind == Ui::Action::Kind::RUN);
+	CHECK(action.line == "help");
+	f.ui->Ended("help", bb::Result::Ok(), true);
+	CHECK(f.Areas(2)[3] > 0);
+
+	// The output goes by, and BB's text is back.
+	const int hello = f.Areas(2)[1];
+	f.ui->Output("something much longer than hello", true, 2);
+	CHECK(f.Areas(3)[1] > hello);
+	CHECK(f.Areas(7)[1] == hello);
+	f.ui->Output("of an older command", false, 7);
+	CHECK(f.Areas(7)[1] == hello);
+
+	f.ui->SetLost();
+	CHECK(f.Areas(8)[1] > hello);
+	CHECK(f.ui->Press({Key::Kind::CANCEL, {}}).kind == Ui::Action::Kind::CANCEL);
+	CHECK(f.ui->Press({Key::Kind::QUIT, {}}).kind == Ui::Action::Kind::QUIT);
+}
+
+TEST_CASE("tree and task views take the place of the face for a while") {
+	UiFixture f;
+	f.status.devices = {{0, "bb", "head", false, false, true, ""}, {1, "cam", "camera", true, true, false, "USB 1-2"}};
+	f.status.activity = {1, "tree"};
+	f.ui->SetStatus(f.status, 10);
+	CHECK(f.ui->ShownView(10.5) == View::FACE); // a slow blink first
+	CHECK(f.ui->ShownView(12) == View::TREE);
+	const int tree = f.Areas(12)[0];
+	CHECK(tree > 0);
+	CHECK(tree < f.Areas(10.5)[0]);
+	CHECK(f.ui->ShownView(9999) == View::TREE); // until it is left
+
+	f.status.activity = {2, "task list"};
+	f.ui->SetStatus(f.status, 30);
+	CHECK(f.ui->ShownView(31) == View::TASK);
+	CHECK(f.Areas(31)[0] > 0);
+	f.ui->Press(Text("a"));
+	CHECK(f.ui->ShownView(32) == View::TASK);
+	f.ui->Press({Key::Kind::ESCAPE, {}});
+	CHECK(f.ui->ShownView(32) == View::FACE);
+
+	f.status.activity = {3, "tree"};
+	f.ui->SetStatus(f.status, 40);
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
+	CHECK(f.ui->ShownView(42) == View::FACE);
+
+	f.status.activity = {4, "tree"};
+	f.ui->SetStatus(f.status, 50);
+	f.status.activity = {5, "show hello"};
+	f.ui->SetStatus(f.status, 52);
+	CHECK(f.ui->ShownView(53) == View::TREE);
+	f.status.activity = {6, "emote hot"};
+	f.ui->SetStatus(f.status, 54);
+	CHECK(f.ui->ShownView(56) == View::FACE);
+}
+
+TEST_CASE("cli opens the command line and exit gives the face back") {
+	UiFixture f;
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
+	CHECK(f.Type("cli").kind == Ui::Action::Kind::NONE);
+	CHECK(f.ui->CommandLine());
+	CHECK(f.Type(" task list ").line == "task list");
+	const int before = f.Areas(2)[0];
+	f.ui->Output("op.1 succeeded", true, 2);
+	f.ui->Ended("task list", bb::Result::Error("broken"), true);
+	CHECK(f.Areas(2)[0] > before);
+	for (int i = 0; i < 2000; ++i)
+		f.ui->Output("line " + std::to_string(i), true, 3);
+	f.ui->Press({Key::Kind::PAGE_UP, {}});
+	f.Areas(3);
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
+	CHECK_FALSE(f.ui->CommandLine());
+}

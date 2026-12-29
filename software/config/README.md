@@ -7,6 +7,9 @@ The agent reads these files when it runs. It finds this folder through `--config
 | [`bb.mrsd`](bb.mrsd) | BB's MRS device tree without anything connected ([format](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/04_Devices_and_Ports.md)) |
 | [`commands.conf`](commands.conf) | What the commands `play`, `exec` and `api` may use |
 | `commands.local.conf` | Your own additions to `commands.conf`. Git ignores it |
+| [`display.conf`](display.conf) | How the [display](../display/README.md) looks, and which face goes with which command and state |
+| `display.local.conf` | Your own settings for the display, over those in `display.conf`. Git ignores it |
+| [`face.txt`](face.txt) | The pictures, animations and expressions of BB's face |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
 

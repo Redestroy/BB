@@ -15,8 +15,10 @@ namespace bb {
 			void Setup(Agent &agent) override {
 				agent.Commands().Add(
 				    {"help", "[COMMAND]", "lists the commands", [&agent](const Call &c) { return Help(agent, c); }, true});
-				agent.Commands().Add({"status", "[raw]", "what BB is doing; raw is for programs",
-				                      [&agent](const Call &c) { return ShowStatus(agent, c); }, true});
+				agent.Commands().Add(
+				    {"status", "", "what BB is doing", [&agent](const Call &c) { return ShowStatus(agent, c); }, true});
+				agent.Commands().Add({"status raw", "", "the same for programs, such as the display",
+				                      [&agent](const Call &c) { return RawStatus(agent, c); }, true, false, true});
 			}
 
 		  private:
@@ -43,19 +45,33 @@ namespace bb {
 				return Result::Ok();
 			}
 
+			static Outcome RawStatus(Agent &agent, const Call &call) {
+				for (const std::string &line : WriteStatus(agent.State()))
+					call.print(line);
+				return Result::Ok();
+			}
+
 			static Outcome ShowStatus(Agent &agent, const Call &call) {
 				const Status &s = agent.State();
-				if (call.args.size() == 1 && call.args[0] == "raw") {
-					for (const std::string &line : WriteStatus(s))
-						call.print(line);
-					return Result::Ok();
-				}
 				if (!call.args.empty())
-					return Result::Error("usage: status [raw]");
+					return Result::Error("usage: status");
 				call.print(std::string("agent:   ") + Name(s.state) + ", version " + s.version + ", up " +
 				           std::to_string(static_cast<long>(s.uptime)) + " s");
 				if (!s.fault.empty())
 					call.print("fault:   " + s.fault);
+				const MetricsStatus &m = s.metrics;
+				std::string machine;
+				const auto add = [&machine](const std::optional<int> &value, const std::string &unit) {
+					if (value)
+						machine += (machine.empty() ? "" : ", ") + std::to_string(*value) + unit;
+				};
+				add(m.temperature, " C");
+				add(m.memory, "% of memory free");
+				add(m.battery, "% battery");
+				if (!machine.empty())
+					call.print("machine: " + machine);
+				if (!s.face.empty())
+					call.print("face:    " + s.face);
 				std::size_t faults = 0;
 				for (const DeviceStatus &d : s.devices)
 					faults += !d.available;

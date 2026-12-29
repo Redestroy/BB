@@ -105,13 +105,18 @@ TEST_CASE("help and status answer, and are not the last command") {
 	CHECK(lines.size() == f.agent->Commands().All().size());
 	lines.clear();
 	CHECK(f.Run("help status", &lines).ok);
-	CHECK(lines.size() == 1);
+	CHECK(lines.size() == 2); // and `status raw`
 	CHECK_FALSE(f.Run("help nothing").ok);
 	lines.clear();
 	CHECK(f.Run("status raw", &lines).ok);
 	CHECK(bb::ReadStatus(lines).version == BB_VERSION);
+	CHECK(f.agent->State().activity.line == "help nothing"); // not the display's own questions
+	const int count = f.agent->State().activity.count;
 	CHECK(f.Run("status").ok);
+	CHECK(f.agent->State().activity.count == count + 1);
 	CHECK(f.agent->State().last_command.line.empty());
+	CHECK_FALSE(f.Run("dance").ok);
+	CHECK(f.agent->State().activity.count == count + 1);
 }
 
 TEST_CASE("bad lines end as errors") {

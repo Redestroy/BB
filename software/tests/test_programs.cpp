@@ -85,7 +85,7 @@ TEST_CASE("bb run reaches the agent and reports with its exit status") {
 	AgentProcess agent;
 	Output out = Shell(kBin + "/bb run help");
 	CHECK(out.status == 0);
-	CHECK(out.text.find("status [raw]") != std::string::npos);
+	CHECK(out.text.find("status raw") != std::string::npos);
 	out = Shell(kBin + "/bb run nonsense 'two words'");
 	CHECK(out.status == 1);
 	CHECK(out.text.find("error: unknown command 'nonsense'") == 0);

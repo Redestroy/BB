@@ -22,9 +22,13 @@ namespace bb {
 			command = commands_.Find(words, call.args);
 			if (command && source == Source::TASK && !command->in_tasks)
 				outcome = Result::Error("a task cannot use '" + command->name + "'");
-			else if (command)
+			else if (command) {
+				if (!command->quiet) {
+					++status_.activity.count;
+					status_.activity.line = CleanLine(line);
+				}
 				outcome = command->run(call);
-			else if (!words.empty())
+			} else if (!words.empty())
 				outcome = Result::Error("unknown command '" + words[0] + "'; 'help' lists the commands");
 		} catch (const std::exception &e) {
 			outcome = Result::Error(e.what());

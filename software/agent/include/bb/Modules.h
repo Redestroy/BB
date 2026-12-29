@@ -9,6 +9,7 @@ namespace bb {
 	std::unique_ptr<Module> MakeBasicModule();  // agent/commands/BasicModule.cpp: show, play, exec, api
 	std::unique_ptr<Module> MakeTaskModule();   // agent/tasks/TaskModule.cpp: task ...
 	std::unique_ptr<Module> MakeDeviceModule(); // devices/DeviceModule.cpp: tree, scan
+	std::unique_ptr<Module> MakeFaceModule();   // agent/face/FaceModule.cpp: emote
 
 	// Every module, in the order they are set up, started and ticked.
 	std::vector<std::unique_ptr<Module>> MakeModules();
