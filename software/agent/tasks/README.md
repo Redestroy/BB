@@ -3,7 +3,7 @@
 A harness for trying out sets of MRS tasks on BB. It feeds tasks to the MRS controller from outside and adds nothing to what the controller or a task can do; the [BB commands in tasks](#bb-commands-in-tasks) are part of the controller side. A task is written in the MRS text format: specs [01](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/01_Protocol_Grammar.md) (text), [02](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/02_Actions.md) (actions) and [03](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/03_Tasks_and_Execution.md) (tasks). [`demo.mrst`](../../config/tasks/demo.mrst) is an example that needs no devices.
 
 ```sh
-bb run task load tasks/demo.mrst   # a relative path starts at the config folder
+bb run task load tasks/demo.mrst   # a relative path starts at the config folder, assets/... at the assets folder
 bb run task start
 bb run task list
 ```

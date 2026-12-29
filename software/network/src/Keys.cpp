@@ -24,16 +24,6 @@ namespace bb {
 			throw std::runtime_error(what + ": " + std::strerror(errno));
 		}
 
-		std::string Hex(const unsigned char *data, std::size_t size) {
-			const char *const digits = "0123456789abcdef";
-			std::string text;
-			for (std::size_t i = 0; i < size; ++i) {
-				text += digits[data[i] >> 4];
-				text += digits[data[i] & 15];
-			}
-			return text;
-		}
-
 		std::string Hash(const std::string &secret) {
 			unsigned char hash[32];
 			if (mbedtls_sha256(reinterpret_cast<const unsigned char *>(secret.data()), secret.size(), hash, 0) != 0)
@@ -61,6 +51,16 @@ namespace bb {
 			int fd_;
 		};
 	} // namespace
+
+	std::string Hex(const unsigned char *data, std::size_t size) {
+		const char *const digits = "0123456789abcdef";
+		std::string text;
+		for (std::size_t i = 0; i < size; ++i) {
+			text += digits[data[i] >> 4];
+			text += digits[data[i] & 15];
+		}
+		return text;
+	}
 
 	const char *Name(Level level) {
 		return level == Level::CONTROL ? "control" : "watch";

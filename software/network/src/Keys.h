@@ -3,6 +3,7 @@
 //
 // The folder, ~/.config/bb/network, also holds the certificate. The file `keys` in it has one line for each key,
 // `<name> <level> <SHA-256 of the key>`: a key itself is random and is shown only once, when it is made.
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,6 +24,8 @@ namespace bb {
 	void PrepareNetworkFolder(const std::string &folder);
 	// Writes a file that only this user can read, in one step: a reader sees the old file or the new one.
 	void WritePrivateFile(const std::string &path, const std::string &text);
+
+	std::string Hex(const unsigned char *data, std::size_t size);
 
 	class KeyStore {
 	  public:
