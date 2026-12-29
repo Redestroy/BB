@@ -46,6 +46,7 @@ add_subdirectory(agent)
 add_subdirectory(devices)
 add_subdirectory(display)
 add_subdirectory(network)
+add_subdirectory(llm)
 add_subdirectory(tests)
 
 install(DIRECTORY config/ DESTINATION share/bb)

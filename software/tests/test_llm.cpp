@@ -1,0 +1,397 @@
+// `do` and `yes`, with a server in this process in place of a language model.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <httplib.h>
+#include <mutex>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <thread>
+
+#include "Interpret.h"
+#include "bb/Agent.h"
+#include "bb/Modules.h"
+#include "bb/Text.h"
+
+namespace {
+	namespace fs = std::filesystem;
+	using Json = nlohmann::json;
+	using Lines = std::vector<std::string>;
+
+	bool Contains(const std::string &text, const std::string &part) {
+		return text.find(part) != std::string::npos;
+	}
+
+	// {"kind": "commands", ...} for commands such as {"show", "hello"}.
+	std::string Commands(const std::vector<Lines> &commands) {
+		Json list = Json::array();
+		for (const Lines &command : commands)
+			list.push_back({{"name", command[0]}, {"args", Lines(command.begin() + 1, command.end())}});
+		return Json{{"kind", "commands"}, {"commands", list}}.dump();
+	}
+	std::string Kind(const std::string &kind) {
+		return Json{{"kind", kind}, {"commands", Json::array()}}.dump();
+	}
+
+	// An OpenAI-style server that gives the same answer to everyone.
+	class Model {
+	  public:
+		explicit Model(std::string answer = Kind("unclear"), std::string id = "tiny:1b") {
+			Answer(std::move(answer));
+			server_.Get("/v1/models", [this, id](const httplib::Request &, httplib::Response &response) {
+				++checks;
+				response.set_content(Json{{"object", "list"}, {"data", {{{"id", id}}}}}.dump(), "application/json");
+			});
+			server_.Post("/v1/chat/completions", [this](const httplib::Request &request, httplib::Response &response) {
+				std::unique_lock<std::mutex> lock(mutex_);
+				last_ = Json::parse(request.body);
+				++requests;
+				const int status = status_;
+				const std::string answer = answer_;
+				lock.unlock();
+				for (int i = 0; wait && i < 500; ++i)
+					std::this_thread::sleep_for(std::chrono::milliseconds(10));
+				response.status = status;
+				if (status != 200)
+					response.set_content(Json{{"error", {{"message", "out of memory"}}}}.dump(), "application/json");
+				else
+					response.set_content(Json{{"choices", {{{"message", {{"content", answer}}}, {"finish_reason", "stop"}}}},
+					                          {"usage", {{"prompt_tokens", 400}, {"completion_tokens", 20}}}}
+					                         .dump(),
+					                     "application/json");
+			});
+			const int port = server_.bind_to_any_port("127.0.0.1");
+			REQUIRE(port > 0);
+			url = "http://127.0.0.1:" + std::to_string(port) + "/v1";
+			thread_ = std::thread([this] { server_.listen_after_bind(); });
+			server_.wait_until_ready();
+		}
+		~Model() {
+			wait = false;
+			server_.stop();
+			thread_.join();
+		}
+		void Answer(std::string answer, int status = 200) {
+			const std::lock_guard<std::mutex> lock(mutex_);
+			answer_ = std::move(answer);
+			status_ = status;
+		}
+		Json Last() {
+			const std::lock_guard<std::mutex> lock(mutex_);
+			return last_;
+		}
+		std::string System() { return Last()["messages"][0]["content"]; }
+
+		std::string url;
+		std::atomic<int> checks{0}, requests{0};
+		std::atomic<bool> wait{false};
+
+	  private:
+		httplib::Server server_;
+		std::thread thread_;
+		std::mutex mutex_;
+		std::string answer_;
+		int status_ = 200;
+		Json last_;
+	};
+
+	// Nothing listens there.
+	const std::string kOff = "http://127.0.0.1:9/v1";
+
+	std::string Backend(const std::string &name, const std::string &url, const std::string &more = "private = yes\n") {
+		return "[backend " + name + "]\nurl = " + url + "\nmodel = tiny:1b\n" + more;
+	}
+	const std::string kLevels = "[commands]\nrun = show, emote, status, help, play, task start, exec\nask = tree, task load\n";
+
+	struct Fixture {
+		std::string folder;
+		std::unique_ptr<bb::Agent> agent;
+		Lines lines; // what the last command printed
+
+		explicit Fixture(const std::string &config, const std::string &local = {}) {
+			char path[] = "/tmp/bb-llm-XXXXXX";
+			REQUIRE(mkdtemp(path));
+			folder = path;
+			for (const char *file : {"bb.mrsd", "ports.txt", "face.txt"})
+				fs::copy(std::string(BB_SOURCE_DIR) + "/config/" + file, folder);
+			File("commands.conf", "[player wav]\nrun = aplay {file}\n[program disk]\nrun = df\nhelp = free space\n"
+			                      "[program slow]\nrun = sleep 20\n");
+			File("llm.conf", config);
+			if (!local.empty())
+				File("llm.local.conf", local);
+			File("tasks/demo.mrst", "");
+			File("assets/sounds/bell.wav", "");
+			File("sys/class/drm/card0-HDMI-A-1/status", "connected\n"); // see test_devices.cpp
+			setenv("BB_SCAN_ROOT", folder.c_str(), 1);
+			setenv("BB_ASSETS", (folder + "/assets").c_str(), 1);
+			setenv("BB_LLM", BB_BIN_DIR "/bb-llm", 1);
+			setenv("HOME", "/nowhere", 1);
+			agent = std::make_unique<bb::Agent>(folder, bb::MakeModules());
+		}
+		explicit Fixture(const Model &model) : Fixture(Backend("pc", model.url) + "[route command]\nuse = pc\n" + kLevels) {}
+		~Fixture() {
+			agent.reset();
+			fs::remove_all(folder);
+		}
+
+		void File(const std::string &path, const std::string &text) {
+			fs::create_directories(fs::path(folder + "/" + path).parent_path());
+			std::ofstream(folder + "/" + path) << text;
+		}
+		bool Until(const std::function<bool()> &done) {
+			const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+			while (!done()) {
+				if (std::chrono::steady_clock::now() > end)
+					return false;
+				agent->Tick();
+				std::this_thread::sleep_for(std::chrono::milliseconds(2));
+			}
+			return true;
+		}
+		bb::Result Run(const std::string &line, bb::Source source = bb::Source::CLI) {
+			lines.clear();
+			std::optional<bb::Result> result;
+			agent->Runner().Run(
+			    line, source, [&](const std::string &text) { lines.push_back(text); }, [&](const bb::Result &r) { result = r; });
+			REQUIRE(Until([&] { return result.has_value(); }));
+			INFO(result->message);
+			return *result;
+		}
+		std::string Error(const std::string &line, bb::Source source = bb::Source::CLI) {
+			const bb::Result result = Run(line, source);
+			CHECK_FALSE(result.ok);
+			return result.message;
+		}
+		std::string Emote() const { return agent->State().face; }
+	};
+} // namespace
+
+TEST_CASE("text becomes commands, which run in order") {
+	Model model(Commands({{"emote", "serious"}, {"show", "it's", "a \"test\""}}));
+	Fixture f(model);
+	CHECK(f.Run("do look serious and show it").ok);
+	CHECK(f.Emote() == "serious");
+	CHECK(f.agent->State().last_command.line == "do look serious and show it");
+	REQUIRE(f.lines.size() == 2);
+	CHECK(f.lines[0] == "> emote serious");
+	CHECK(bb::SplitWords(f.lines[1]) == Lines{">", "show", "it's", "a \"test\""});
+
+	const Json sent = model.Last();
+	CHECK(sent["model"] == "tiny:1b");
+	CHECK(sent["messages"][1]["content"] == "look serious and show it");
+	CHECK_FALSE(sent.contains("reasoning_effort"));
+	CHECK(sent["response_format"]["json_schema"]["strict"] == true);
+	const Json names =
+	    sent["response_format"]["json_schema"]["schema"]["properties"]["commands"]["items"]["properties"]["name"]["enum"];
+	CHECK(names.size() == 9);
+	CHECK(std::find(names.begin(), names.end(), "do") == names.end());
+	const std::string system = model.System();
+	CHECK(Contains(system, "\nemote [FACE]: shows a face"));
+	CHECK(Contains(system, "\nFACE: idle, "));
+	CHECK(Contains(system, "\naudio FILE: assets/sounds/bell.wav\n"));
+	CHECK(Contains(system, "\ntask FILE: tasks/demo.mrst\n"));
+	CHECK(Contains(system, "\nprogram NAME: disk (free space), slow\n"));
+	CHECK(Contains(system, "\nDISPLAY: "));
+}
+
+TEST_CASE("a series stops at the first command that fails") {
+	Model model(Commands({{"emote", "nobody"}, {"emote", "serious"}}));
+	Fixture f(model);
+	CHECK(Contains(f.Error("do x"), "emote nobody: no face 'nobody'"));
+	CHECK(f.Emote().empty());
+}
+
+TEST_CASE("the text may have quotes in it") {
+	Model model;
+	Fixture f(model);
+	f.Error("do what's the time, Anna's clock says \"nine\"", bb::Source::KEYBOARD);
+	CHECK(model.Last()["messages"][1]["content"] == "what's the time, Anna's clock says \"nine\"");
+	f.Error("do what's up", bb::Source::NETWORK);
+	CHECK(model.Last()["messages"][1]["content"] == "what's up");
+	f.Error(bb::JoinWords({"do", "it's \"me\""}));
+	CHECK(model.Last()["messages"][1]["content"] == "it's \"me\"");
+	CHECK(Contains(f.Error("do"), "usage: do TEXT"));
+	CHECK(Contains(f.Error("do " + std::string(3000, 'x')), "longer than 2000"));
+	CHECK(model.requests == 3);
+}
+
+TEST_CASE("only the name of a command needs no model") {
+	Model model;
+	Fixture f(model);
+	CHECK(f.Run("do Status.").ok);
+	CHECK(f.lines.front() == "> status");
+	CHECK(model.checks == 0);
+	f.Error("do play"); // needs a file
+	CHECK(model.requests == 1);
+}
+
+TEST_CASE("questions and unclear texts run nothing") {
+	Model model(Kind("question"));
+	Fixture f(model);
+	CHECK(Contains(f.Error("do who invented the steam engine?"), "that is a question"));
+	model.Answer(Kind("unclear"));
+	CHECK(Contains(f.Error("do the thing"), "not sure what to do"));
+}
+
+TEST_CASE("some commands wait for a yes") {
+	Model model(Commands({{"emote", "serious"}, {"task load", "tasks/none.mrst"}}));
+	Fixture f(model);
+	const auto ask = [&](bb::Source source = bb::Source::CLI) {
+		const bb::Result result = f.Run("do load it", source);
+		CHECK(result.ok);
+		CHECK(Contains(result.message, "'yes' within 60 s"));
+		CHECK(f.lines == Lines{"? emote serious", "? task load tasks/none.mrst"});
+		CHECK(f.Emote().empty()); // not even the first one
+	};
+	SUBCASE("yes runs them all, once") {
+		ask();
+		CHECK(Contains(f.Error("yes"), "task load tasks/none.mrst: "));
+		CHECK(f.Emote() == "serious");
+		CHECK(f.Error("yes") == "nothing is waiting for a yes");
+	}
+	SUBCASE("another command in between withdraws them") {
+		ask();
+		f.Run("status");
+		CHECK(Contains(f.Error("yes"), "nothing was run"));
+		CHECK(f.Emote().empty());
+	}
+	SUBCASE("only the same side can say yes") {
+		ask(bb::Source::KEYBOARD);
+		CHECK(f.Error("yes", bb::Source::NETWORK) == "nothing is waiting for a yes");
+		f.Error("yes", bb::Source::KEYBOARD);
+		CHECK(f.Emote() == "serious");
+	}
+	SUBCASE("a new text replaces them") {
+		ask();
+		model.Answer(Kind("unclear"));
+		f.Error("do never mind");
+		CHECK(f.Error("yes") == "nothing is waiting for a yes");
+	}
+}
+
+TEST_CASE("what came over the network stays limited to BB's folders") {
+	Model model(Commands({{"play", "/etc/passwd"}}));
+	Fixture f(model);
+	std::optional<bb::Result> result;
+	bb::Request request{"do play it", bb::Source::NETWORK};
+	request.network = true;
+	f.agent->Runner().Run(request, {}, [&](const bb::Result &r) { result = r; });
+	REQUIRE(f.Until([&] { return result.has_value(); }));
+	CHECK_FALSE(result->ok);
+	CHECK(Contains(result->message, "folder"));
+
+	result.reset();
+	request.read_only = true;
+	f.agent->Runner().Run(request, {}, [&](const bb::Result &r) { result = r; });
+	CHECK(result->message == bb::kReadOnly);
+}
+
+TEST_CASE("a model that is off, or has no usable answer, is passed over") {
+	Model second(Commands({{"emote", "serious"}}));
+	const std::string rest = Backend("other", second.url, "") + "[route command]\nuse = pc, other\n" + kLevels;
+	SUBCASE("off") {
+		Fixture f(Backend("pc", kOff) + rest);
+		CHECK(f.Run("do be serious").ok);
+		CHECK(f.Emote() == "serious");
+		// It is not private, so it learns no device names, and needs no check.
+		CHECK_FALSE(Contains(second.System(), "DISPLAY:"));
+		CHECK(second.checks == 0);
+		return;
+	}
+	Model first;
+	Fixture f(Backend("pc", first.url) + rest);
+	SUBCASE("the server fails, for example because a game has the memory") {
+		first.Answer("", 500);
+	}
+	SUBCASE("not JSON") {
+		first.Answer("Sure! I will do that.");
+	}
+	SUBCASE("a command that BB does not have") {
+		first.Answer(Commands({{"reboot"}}));
+	}
+	SUBCASE("a command that it may not use") {
+		first.Answer(Commands({{"scan"}}));
+	}
+	SUBCASE("too many") {
+		first.Answer(Commands({{"help"}, {"help"}, {"help"}, {"help"}, {"help"}, {"help"}}));
+	}
+	SUBCASE("none") {
+		first.Answer(Commands({}));
+	}
+	CHECK(f.Run("do be serious").ok);
+	CHECK(first.checks == 1);
+	CHECK(f.Emote() == "serious");
+}
+
+TEST_CASE("without any model there is a reason") {
+	Fixture off(Backend("pc", kOff) + "[route command]\nuse = pc\n" + kLevels);
+	CHECK(off.Error("do x") == "no language model answered: pc: not reachable");
+
+	Model model(Kind("unclear"), "another:2b");
+	Fixture f(model);
+	CHECK(f.Error("do x") == "no language model answered: pc: it does not have the model tiny:1b");
+	CHECK(model.requests == 0);
+}
+
+TEST_CASE("the agent does not wait for a slow model") {
+	Model model(Commands({{"emote", "serious"}}));
+	model.wait = true;
+	SUBCASE("cancelled") {
+		Fixture f(model);
+		std::optional<bb::Result> result;
+		const auto id = f.agent->Runner().Run("do x", bb::Source::CLI, {}, [&](const bb::Result &r) { result = r; });
+		REQUIRE(f.Until([&] { return model.requests == 1; }));
+		CHECK(f.agent->State().running == Lines{"do x"});
+		CHECK(f.agent->Runner().Cancel(id));
+		CHECK(result->message == "cancelled");
+	}
+	SUBCASE("out of time") {
+		Fixture f(Backend("pc", model.url, "private = yes\ntimeout = 1\n") + "[route command]\nuse = pc\n" + kLevels);
+		CHECK(f.Error("do x") == "no language model answered: pc: no answer in time");
+	}
+}
+
+TEST_CASE("cancelling `do` ends the command it runs") {
+	Model model(Commands({{"exec", "slow"}}));
+	Fixture f(model);
+	const auto id = f.agent->Runner().Run("do x", bb::Source::CLI, {}, {});
+	REQUIRE(f.Until([&] { return f.agent->State().running.size() == 2; }));
+	CHECK(f.agent->Runner().Cancel(id));
+	CHECK(f.agent->State().running.empty());
+}
+
+TEST_CASE("mistakes in the settings are named") {
+	const std::string good = Backend("pc", kOff) + "[route command]\nuse = pc\n" + kLevels;
+	const auto error = [](const std::string &config, const std::string &local = {}) {
+		Fixture f(config, local);
+		return f.Error("do x");
+	};
+	CHECK(Contains(error(good + "[backend b]\nurl = ftp://x\n"), "a url starts with http"));
+	CHECK(Contains(error(good, "[backend pc]\ntimeout = 0\n"), "llm.local.conf line 2: timeout is"));
+	CHECK(Contains(error(good, "[route command]\nuse = nobody\n"), "no [backend nobody]"));
+	CHECK(Contains(error(good, "[commands]\nrun = fly\n"), "there is no command 'fly'"));
+	CHECK(Contains(error(good, "[commands]\nrun = yes\n"), "can never use 'yes'"));
+	CHECK(Contains(error(good, "[commands]\nrun = do\n"), "can never use 'do'"));
+	CHECK(Contains(error("[backend pc]\nurl = " + kOff + "\n"), "needs a url and a model"));
+}
+
+TEST_CASE("the settings that BB comes with are right") {
+	Fixture f("");
+	fs::copy_file(std::string(BB_SOURCE_DIR) + "/config/llm.conf", f.folder + "/llm.conf", fs::copy_options::overwrite_existing);
+	CHECK(f.Run("do status").ok);
+}
+
+TEST_CASE("local settings win, and thinking can be turned off") {
+	Model model;
+	Fixture f(Backend("pc", kOff) + "[route command]\nuse = pc\n" + kLevels,
+	          "[backend pc]\nurl = " + model.url + "\neffort = none\n[commands]\nrun = show\n");
+	f.Error("do x");
+	CHECK(model.Last()["reasoning_effort"] == "none");
+	CHECK_FALSE(Contains(model.System(), "emote"));
+	CHECK(Contains(model.System(), "\ntree: ")); // the other level is as before
+}

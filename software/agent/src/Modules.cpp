@@ -9,6 +9,7 @@ namespace bb {
 		modules.push_back(MakeTaskModule());
 		modules.push_back(MakeBehaviourModule());
 		modules.push_back(MakeFaceModule());
+		modules.push_back(MakeLlmModule());
 		return modules;
 	}
 } // namespace bb

@@ -1,0 +1,5 @@
+target_sources(bb_modules PRIVATE LlmModule.cpp LlmConfig.cpp)
+bb_add_test(test_llm test_llm.cpp bb_modules bb_llm bb_httplib bb_json)
+if(TARGET test_llm)
+	add_dependencies(test_llm bb-llm)
+endif()

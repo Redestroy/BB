@@ -53,7 +53,7 @@ def plain(text):
 
 
 def ask(model, text):
-    body = {"model": model, "temperature": 0, "max_tokens": 2000,
+    body = {"model": model, "temperature": 0, "max_tokens": 1000,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
             "response_format": {"type": "json_schema", "json_schema": {"name": "bb", "strict": True, "schema": schema}}}
     if options.effort != "default":

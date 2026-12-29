@@ -2,12 +2,16 @@
 # bb_httplib. They are downloaded into the build folder and checked against their SHA-256. The packages of the Jetson's
 # Ubuntu 18.04 are not used: they are too old for cpp-httplib and no longer get free security updates.
 #
+# The JSON library is nlohmann/json (MIT), as bb_json.
+#
 # To update one, change its version and hash here. Mbed TLS 3.6 is a version with long support; watch its releases for
 # security fixes: https://github.com/Mbed-TLS/mbedtls/releases
 set(mbedtls_version 3.6.8)
 set(mbedtls_hash bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b)
 set(httplib_version 0.73.0)
 set(httplib_hash e319edbd4013038d77ed4ed682f82f9c143a656da5cd06cd7546495da76a6363)
+set(json_version 3.12.0)
+set(json_hash aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63)
 
 function(bb_download url hash file)
 	if(EXISTS "${file}")
@@ -60,3 +64,8 @@ add_library(bb_httplib INTERFACE)
 target_include_directories(bb_httplib SYSTEM INTERFACE "${network_dir}/include")
 target_compile_definitions(bb_httplib INTERFACE CPPHTTPLIB_MBEDTLS_SUPPORT)
 target_link_libraries(bb_httplib INTERFACE mbedtls mbedx509 mbedcrypto Threads::Threads)
+
+bb_download("https://raw.githubusercontent.com/nlohmann/json/v${json_version}/single_include/nlohmann/json.hpp"
+	${json_hash} "${network_dir}/json/nlohmann/json.hpp")
+add_library(bb_json INTERFACE)
+target_include_directories(bb_json SYSTEM INTERFACE "${network_dir}/json")

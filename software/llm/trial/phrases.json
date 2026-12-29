@@ -1,20 +1,24 @@
 {
   "commands": [
-    ["show", "[--on DISPLAY] [TEXT]", "shows text on a display; without TEXT, clears it"],
-    ["play", "[--on SPEAKER] FILE", "plays an audio file"],
+    ["api", "[NAME] [FIELD=VALUE ...]", "calls an API from commands.conf; without NAME, lists them"],
+    ["behaviour list", "", "lists the behaviours that tasks can use"],
+    ["behaviour load", "", "reads the behaviour libraries again, after a .mrsb file has changed"],
     ["emote", "[FACE]", "shows a face; without FACE, the one that matches BB's state"],
-    ["tree", "", "shows the device tree: which devices are connected"],
-    ["scan", "", "looks for connected devices and updates the device tree"],
-    ["status", "", "what BB is doing"],
+    ["exec", "[NAME] [ARGUMENT ...]", "runs a program from commands.conf; without NAME, lists them"],
     ["help", "[COMMAND]", "lists the commands"],
-    ["task load", "FILE", "loads the tasks in a file, in place of the ones before"],
+    ["play", "[--on SPEAKER] FILE", "plays an audio file"],
+    ["scan", "", "looks for connected devices and updates the device tree"],
+    ["show", "[--on DISPLAY] [TEXT]", "shows text on a display, '\\n' starts a new line; without TEXT, clears it"],
+    ["status", "", "what BB is doing"],
+    ["task add", "TASK", "adds a task written as an MRS task string"],
     ["task list", "", "lists the tasks and how they ended"],
-    ["task start", "", "runs the tasks, from the first one"],
+    ["task load", "FILE", "loads the MRS tasks in a file, in place of the ones before"],
     ["task pause", "", "holds the active task"],
     ["task resume", "", "goes on after a pause"],
+    ["task select", "[NAME]", "chooses how the next task is picked; without a name, lists the ways"],
+    ["task start", "", "runs the tasks, from the first one"],
     ["task stop", "", "ends the active task and runs no more"],
-    ["behaviour list", "", "lists the behaviours that tasks can use"],
-    ["exec", "NAME", "runs a program"]
+    ["tree", "", "shows the device tree"]
   ],
   "names": {
     "FACE": ["idle", "whistle", "binary", "question", "serious", "scan", "blink", "cold", "hot", "stress1", "stress2", "stress3", "tired", "asleep"],

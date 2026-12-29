@@ -11,6 +11,7 @@ namespace bb {
 		std::vector<std::string> args; // the program, then its arguments; no shell is involved
 		std::string directory;         // working directory, or empty for the agent's
 		double timeout = 0.0;          // s; 0 for none
+		std::string input;             // what the program reads from its standard input
 	};
 
 	// Starts the program and prints its output and error lines as they come. The result is ok when it exits with 0.
