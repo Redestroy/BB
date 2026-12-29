@@ -29,9 +29,11 @@ namespace bb {
 		Status &State() { return status_; }
 
 		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
-		// does not know the folder a command was typed in.
-		// With `network` (Call::network) it has to be in that folder, or this throws std::runtime_error.
+		// does not know the folder a command was typed in; those with "assets/" in front, at the assets folder.
+		// With `network` (Call::network) it has to be in one of the two, or this throws std::runtime_error.
 		std::string Path(const std::string &path, bool network = false) const;
+		// Whether a file is in the assets folder, and so came from a device: what it holds may do no more than a request.
+		bool IsAsset(const std::string &full_path) const;
 		// The whole file. Throws std::runtime_error.
 		std::string ReadFile(const std::string &path) const;
 
@@ -39,7 +41,7 @@ namespace bb {
 		void Tick();
 
 	  private:
-		std::string config_dir_;
+		std::string config_dir_, assets_dir_;
 		Status status_;
 		CommandRegistry commands_;
 		HeadNode head_;

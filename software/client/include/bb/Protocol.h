@@ -46,7 +46,8 @@ namespace bb {
 		Source source = Source::CLI;
 		std::string text;       // for `task add` and `task load`: the tasks, in place of an argument
 		bool read_only = false; // only commands that read state (Command::query)
-		// It came over the network, also as a step of a task that did. Such a command opens only files in the config folder.
+		// It came over the network, also as a step of a task that did. Such a command opens only files in the config and
+		// assets folders.
 		bool network = false;
 	};
 	// The answer when a read_only request asks for more.

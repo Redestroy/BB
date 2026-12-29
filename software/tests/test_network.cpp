@@ -18,6 +18,7 @@
 #include <thread>
 #include <unistd.h>
 
+#include "Assets.h"
 #include "Certificates.h"
 #include "Connections.h"
 #include "Json.h"
@@ -106,7 +107,8 @@ namespace {
 	// bb-agent and bb-network, with a config folder of their own.
 	struct Programs {
 		Folder folder;
-		const std::string config = folder.path + "/config", network = folder.path + "/network", log = folder.path + "/log";
+		const std::string config = folder.path + "/config", network = folder.path + "/network", assets = folder.path + "/assets",
+		                  log = folder.path + "/log";
 		const int port = FreePort();
 		pid_t agent, server;
 
@@ -115,6 +117,7 @@ namespace {
 			Write(config + "/commands.local.conf", "[program sleep]\nrun = sleep 30\n[program bytes]\nrun = printf '\\377\"x'\n");
 			setenv("BB_CONFIG", config.c_str(), 1);
 			setenv("BB_NETWORK", network.c_str(), 1);
+			setenv("BB_ASSETS", assets.c_str(), 1);
 			setenv("BB_SOCKET", (folder.path + "/agent.sock").c_str(), 1);
 			// A computer with only an HDMI display; see test_devices.cpp.
 			const std::string hdmi = folder.path + "/root/sys/class/drm/card0-HDMI-A-1";
@@ -285,6 +288,60 @@ TEST_CASE("answers are valid JSON whatever a program prints") {
 	CHECK(Has(bb::JsonStatus({}), "\"temperature\":null"));
 }
 
+TEST_CASE("assets are kept whole, inside their folder and within the limits") {
+	Folder folder;
+	const std::string path = folder.path + "/assets";
+	bb::AssetStore store(path, {10, 15, 0});
+	const auto put = [&](const std::string &name, const std::string &text) {
+		try {
+			bb::AssetStore::Upload upload(store, name);
+			upload.Write(text.data(), text.size());
+			upload.Finish();
+			return 200;
+		} catch (const bb::AssetError &e) {
+			return e.status;
+		}
+	};
+	CHECK(store.List().empty());
+	CHECK(put("a/b c.wav", "12345") == 200);
+	CHECK(put("t.mrst", "abc") == 200);
+	REQUIRE(store.List().size() == 2);
+	CHECK(store.List()[0].path == "a/b c.wav");
+	CHECK(store.List()[1].hash == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+	CHECK(put("t.mrst", "abcd") == 200); // the hash follows a change
+	CHECK(store.List()[1].size == 4);
+	CHECK(store.List()[1].hash == "88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589");
+
+	for (const char *bad : {"", "/etc/x", "../x", "a/../../x", "a//x", "a/", ".x", "a/.x", "a\\x", "a\nx", "."})
+		CHECK_MESSAGE(put(bad, "x") == 400, bad);
+	CHECK(put(std::string(201, 'x'), "x") == 400);
+	CHECK(put("a", "x") == 409);
+	CHECK(put("t.mrst/x", "x") == 409);
+	fs::create_directory_symlink(folder.path, path + "/link");
+	CHECK(put("link/x", "x") == 409);
+	CHECK_FALSE(fs::exists(folder.path + "/x"));
+
+	CHECK(put("t.mrst", "12345678901") == 413);
+	CHECK(put("big", "1234567") == 507);
+	CHECK(Read(path + "/t.mrst") == "abcd");
+	CHECK(put("t.mrst", "1234567890") == 200); // the old one does not count
+	{
+		bb::AssetStore::Upload upload(store, "a/b c.wav");
+		upload.Write("x", 1);
+		CHECK(put("other", "x") == 503);
+	}
+	CHECK(Read(path + "/a/b c.wav") == "12345");
+	CHECK_FALSE(fs::exists(path + "/.upload"));
+
+	store.Remove("a/b c.wav");
+	CHECK_FALSE(fs::exists(path + "/a"));
+	CHECK_THROWS_AS(store.Remove("a/b c.wav"), bb::AssetError);
+	CHECK_THROWS_AS(store.Remove("../x"), bb::AssetError);
+
+	bb::AssetStore full(path, {10, 100, std::uint64_t{1} << 62});
+	CHECK_THROWS_AS(bb::AssetStore::Upload(full, "x").Write("x", 1), bb::AssetError);
+}
+
 TEST_CASE("a device sends commands and tasks with its key") {
 	Programs bb;
 	REQUIRE(Until([&] { return Has(Read(bb.log), "no port is open"); }));
@@ -354,7 +411,7 @@ TEST_CASE("a device sends commands and tasks with its key") {
 		Write(bb.folder.path + "/secret.wav", "x");
 		Write(bb.folder.path + "/secret.mrst", Task("op.9", "A_W 1"));
 		fs::create_symlink(bb.folder.path + "/secret.wav", bb.config + "/link.wav");
-		const std::string refused = "only files in BB's config folder";
+		const std::string refused = "only files in BB's config or assets folder";
 		for (const std::string &file :
 		     {std::string("../secret.wav"), bb.folder.path + "/secret.wav", std::string("/no/such.wav"), std::string("link.wav")})
 			CHECK_MESSAGE(Has(bb.Run(control, "play " + file), refused), file);
@@ -365,6 +422,91 @@ TEST_CASE("a device sends commands and tasks with its key") {
 		CHECK(Has(bb.Tasks(control, Task("op.1", "A_RUN \"play ../secret.wav\""), "PUT"), "1 task loaded"));
 		CHECK(Has(bb.Run(control, "task start"), "\"ok\":true"));
 		CHECK(Until([&] { return Has(bb.Ask(watch, "/v1/status"), "op.1 failed: a command from the network can use only"); }));
+	}
+	SUBCASE("assets") {
+		const std::string body = bb.folder.path + "/body", send = "-X PUT --data-binary @" + body;
+		Write(body, Task("op.1", "A_W 0.1"));
+		CHECK(Has(bb.Ask(control, "/v1/assets"), "\"files\":[]"));
+		CHECK(Has(bb.Ask(control, "/v1/assets/tasks/a%20b%2B+%C4%81.mrst", send), "\"path\":\"tasks/a b++\xC4\x81.mrst\""));
+		CHECK(Read(bb.assets + "/tasks/a b++\xC4\x81.mrst") == Read(body));
+		CHECK(Has(bb.Run(control, "task load 'assets/tasks/a b++\xC4\x81.mrst'"), "1 task loaded"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/tasks/a%20b%2B+%C4%81.mrst", "-X DELETE"), "\n200"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/x", "-X DELETE"), "\n404"));
+
+		CHECK(Ends(bb.Ask(watch, "/v1/assets"), "\n403"));
+		CHECK(Ends(bb.Ask(watch, "/v1/assets/x", send), "\n403"));
+		CHECK(Ends(bb.Ask("bb_wrong", "/v1/assets/x", send), "\n401"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/x", "-X POST --data-binary @" + body), "\n405"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/%2e%2e/config/commands.conf", send), "\n400"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/..%2fconfig%2fcommands.conf", send), "\n400"));
+		CHECK(Ends(bb.Ask(control, "/v1/assets", "-X GET --data-binary @" + body), "\n400"));
+		CHECK(Has(bb.Ask(control, "/v1/assets"), "\"files\":[]"));
+
+		// Larger than a command or a set of tasks, up to the limit.
+		fs::resize_file(body, 50 * 1024 * 1024);
+		CHECK(Ends(bb.Ask(control, "/v1/assets/large.wav", send), "\n200"));
+		CHECK(fs::file_size(bb.assets + "/large.wav") == 50 * 1024 * 1024);
+		fs::resize_file(body, 50 * 1024 * 1024 + 1);
+		CHECK(Has(bb.Ask(control, "/v1/assets/larger.wav", send), "413"));
+		CHECK_FALSE(fs::exists(bb.assets + "/larger.wav"));
+
+		// A task file that a device sent can do no more than the device, also when it is loaded on the Jetson.
+		Write(bb.folder.path + "/secret.wav", "x");
+		Write(body, Task("op.1", "A_RUN \"play " + bb.folder.path + "/secret.wav\""));
+		CHECK(Ends(bb.Ask(control, "/v1/assets/sly.mrst", send), "\n200"));
+		CHECK(Shell(kBin + "/bb run task load assets/sly.mrst").status == 0);
+		CHECK(Shell(kBin + "/bb run task start").status == 0);
+		CHECK(Until([&] { return Has(bb.Ask(watch, "/v1/status"), "op.1 failed: a command from the network can use only"); }));
+	}
+	SUBCASE("a slow upload may take longer than other requests, and a broken one changes nothing") {
+		const std::string pipe = "(printf ab; sleep 3; printf cd; sleep 3; printf ef) | ";
+		CHECK(Ends(Shell(pipe + bb.Curl(control, "/v1/assets/slow", "-X PUT -T -")).text, "\n200"));
+		CHECK(Read(bb.assets + "/slow") == "abcdef");
+		Shell("printf abc | " +
+		      bb.Curl(control, "/v1/assets/slow", "-X PUT -H 'Content-Length: 9' --max-time 1 --data-binary @-"));
+		CHECK(Until([&] { return !fs::exists(bb.assets + "/.upload"); }));
+		CHECK(Read(bb.assets + "/slow") == "abcdef");
+	}
+	SUBCASE("bb-sync.py sends what changed in a folder") {
+		const std::string folder = bb.folder.path + "/pc", key = bb.folder.path + "/key";
+		fs::create_directories(folder + "/sounds");
+		Write(folder + "/sounds/sm\xC4\x93j #1%.wav", "one");
+		Write(folder + "/b.mrst", "two");
+		Write(folder + "/.hidden", "x");
+		Write(folder + "/desktop.ini", "x");
+		Write(key, control + "\r\n");
+		const std::string sync = "python3 " BB_SOURCE_DIR "/network/tools/bb-sync.py " + folder + " --to localhost --port " +
+		                         std::to_string(bb.port) + " --cert " + bb.network + "/bb.crt --key " + key;
+		Output out = Shell(sync);
+		CHECK_MESSAGE(out.status == 0, out.text);
+		CHECK(Has(out.text, "2 sent, 0 deleted, 2 in the folder"));
+		CHECK(Read(bb.assets + "/sounds/sm\xC4\x93j #1%.wav") == "one");
+		CHECK_FALSE(fs::exists(bb.assets + "/desktop.ini"));
+		CHECK(Has(Shell(sync).text, "0 sent"));
+		Write(folder + "/b.mrst", "TWO");
+		fs::remove_all(folder + "/sounds");
+		CHECK(Has(Shell(sync).text, "1 sent, 0 deleted"));
+		CHECK(Read(bb.assets + "/b.mrst") == "TWO");
+		CHECK(fs::exists(bb.assets + "/sounds"));
+		CHECK(Has(Shell(sync + " --delete").text, "0 sent, 1 deleted"));
+		CHECK_FALSE(fs::exists(bb.assets + "/sounds"));
+		fs::remove(folder + "/b.mrst");
+		CHECK(Has(Shell(sync + " --delete").text, "nothing is deleted"));
+		CHECK(fs::exists(bb.assets + "/b.mrst"));
+
+		const pid_t watcher = Spawn({"/bin/sh", "-c", "exec " + sync + " --watch > /dev/null"}, bb.folder.path + "/watch.log");
+		Write(folder + "/new.wav", "new");
+		CHECK(Until([&] { return Read(bb.assets + "/new.wav") == "new"; }));
+		End(watcher);
+
+		fs::resize_file(folder + "/new.wav", 50 * 1024 * 1024 + 1);
+		out = Shell(sync);
+		CHECK(out.status == 1);
+		CHECK_MESSAGE(Has(out.text, "cannot send new.wav: "), out.text);
+		Write(key, watch);
+		out = Shell(sync);
+		CHECK(out.status == 1);
+		CHECK_MESSAGE(Has(out.text, "this key may only watch"), out.text);
 	}
 	SUBCASE("a long command ends when the device hangs up or loses its key") {
 		const auto running = [&] { return Has(bb.Ask(watch, "/v1/status"), "\"running\":[\"exec sleep\"]"); };

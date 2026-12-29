@@ -17,7 +17,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
 - MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
-- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `bin/bb-network`, `share/bb/` and `share/bb-autostart/`.
+- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `bin/bb-network`, `share/bb/`, `share/bb-autostart/` and `share/bb-network/`.
 - The network part needs Mbed TLS and cpp-httplib. The build downloads fixed versions (6 MB) and checks them.
 - To start BB when the Jetson powers on, see [`autostart/`](autostart/README.md).
 
@@ -132,5 +132,5 @@ Notes for these parts:
 
 - **Task selection:** the MRS robot controller runs its list in the order it was given. To choose with another algorithm, keep the waiting tasks in the task module and hand the controller one at a time. `Status::task.selection` names the algorithm.
 - **Display:** `Status` holds data, not layout, so a text display and a graphical one can use the same record.
-- **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed. Use `Agent::Path`.
+- **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed; one that starts with `assets/`, at the [assets folder](network/README.md#send-files). Use `Agent::Path`.
 - **Same user:** the agent and `bb run` must run as the same user, or as root with `BB_SOCKET` set to the agent's socket.

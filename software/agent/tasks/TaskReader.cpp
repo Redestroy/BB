@@ -51,7 +51,7 @@ namespace bb {
 		return set;
 	}
 
-	TaskSet TaskReader::FromFile(const std::string &path) const {
+	TaskSet TaskReader::FromFile(const std::string &path, bool network) const {
 		if (!std::filesystem::is_regular_file(path))
 			throw std::runtime_error("there is no file " + path);
 		if (std::filesystem::file_size(path) > kMaxText)
@@ -60,6 +60,6 @@ namespace bb {
 		std::ostringstream text;
 		if (!in || !(text << in.rdbuf()))
 			throw std::runtime_error("cannot read " + path);
-		return FromText(text.str(), std::filesystem::path(path).filename().string());
+		return FromText(text.str(), std::filesystem::path(path).filename().string(), network);
 	}
 } // namespace bb
