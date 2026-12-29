@@ -75,7 +75,9 @@ bb run task load assets/tasks/morning.mrst
 1. Make a folder `.bb` in your home folder on the PC (`C:\Users\YOU\.bb`).
 2. On the Jetson, run `bb key add pc control`. Save the key in `.bb` as a text file called `key`, without an ending such as `.txt`.
 3. Copy `bb.crt` from the Jetson into `.bb`: `scp YOU@BB:.config/bb/network/bb.crt .bb/`
-4. Copy the script as well. It is on the Jetson too: `~/bb/share/bb-network/bb-sync.py`
+4. Copy the script as well, into the folder you are in: `scp YOU@BB:bb/share/bb-network/bb-sync.py .`
+
+For `--to`, give the Jetson's address. A short name from your SSH settings works for `ssh` and `scp`, but not for the script or `curl`; `ssh -G NAME` shows the address behind it, after `hostname`.
 
 ```sh
 python bb-sync.py FOLDER --to BB            # once
