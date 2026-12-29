@@ -1,4 +1,4 @@
-// exec and api, with a configuration of their own. The API calls go to a server in this process.
+// show, exec and api, with a configuration of their own. The API calls go to a server in this process.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "bb/Agent.h"
+#include "bb/Devices.h"
 #include "bb/Modules.h"
 
 namespace {
@@ -163,6 +164,26 @@ TEST_CASE("the configuration in the repository is valid") {
 	CHECK(f.lines.size() == 2);
 	CHECK(f.Run("exec disk").ok);
 	CHECK(f.Run("api").ok);
+}
+
+TEST_CASE("show puts text on a display") {
+	Fixture f("");
+	const std::string &shown = f.agent->State().message; // what the HDMI display does with its text
+	CHECK(f.Run("show hello  there").ok);
+	CHECK(shown == "hello there");
+	CHECK(f.Run("show 'one\\n\\ntwo' \x1b[2J").ok);
+	CHECK(shown == "one\n\ntwo  [2J");
+	CHECK(f.Run("show --on display named").ok);
+	CHECK(shown == "named");
+	CHECK(Contains(f.Error("show --on wall text"), "no display 'wall'"));
+	CHECK(Contains(f.Error("show --on"), "needs the name"));
+	CHECK(shown == "named");
+	CHECK(f.Run("show").ok);
+	CHECK(shown.empty());
+
+	f.File("sys/class/drm/card0-HDMI-A-1/status", "disconnected\n");
+	CHECK(f.Run("scan").ok);
+	CHECK(f.Error("show hello") == "display 'display' is not connected");
 }
 
 TEST_CASE("exec runs only what the configuration names") {

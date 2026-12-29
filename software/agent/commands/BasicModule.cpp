@@ -1,4 +1,4 @@
-// exec and api. show and play come with the display and speaker nodes of the device tree.
+// show, exec and api. play comes next.
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -10,12 +10,41 @@
 
 #include "CommandConfig.h"
 #include "bb/Agent.h"
+#include "bb/Devices.h"
 #include "bb/Modules.h"
 #include "bb/Process.h"
 #include "bb/Text.h"
 
 namespace bb {
 	namespace {
+		// Takes "--on NAME" from the start of the arguments. Empty stands for the default device.
+		std::string TakeDevice(std::vector<std::string> &args) {
+			if (args.empty() || args[0] != "--on")
+				return {};
+			if (args.size() < 2 || args[1].empty())
+				throw std::runtime_error("--on needs the name of a device; 'tree' lists them");
+			const std::string name = args[1];
+			args.erase(args.begin(), args.begin() + 2);
+			return name;
+		}
+
+		Outcome Show(Agent &agent, const Call &call) {
+			std::vector<std::string> args = call.args;
+			const std::string device = TakeDevice(args);
+			std::string text;
+			for (const std::string &word : args)
+				text += (text.empty() ? "" : " ") + word;
+			// A command is one line, so a line break is typed as \n.
+			for (std::size_t at = 0; (at = text.find("\\n", at)) != std::string::npos; ++at)
+				text.replace(at, 2, "\n");
+			std::string clean;
+			for (const std::string &line : CleanLines(text))
+				clean += line + "\n";
+			clean.pop_back();
+			FindDevice<DisplayNode>(agent.Head(), device).ShowText(clean);
+			return Result::Ok();
+		}
+
 		// What `exec` and `api` print without a name.
 		template <class T> Outcome List(const std::map<std::string, T> &entries, const std::string &kind, const Print &print) {
 			if (entries.empty())
@@ -185,6 +214,8 @@ namespace bb {
 				                          Outcome (*run)(Agent &, const Call &)) {
 					agent.Commands().Add({name, usage, help, [&agent, run](const Call &call) { return run(agent, call); }});
 				};
+				add("show", "[--on DISPLAY] [TEXT]", "shows text on a display, '\\n' starts a new line; without TEXT, clears it",
+				    Show);
 				add("exec", "[NAME] [ARGUMENT ...]", "runs a program from commands.conf; without NAME, lists them", Exec);
 				add("api", "[NAME] [FIELD=VALUE ...]", "calls an API from commands.conf; without NAME, lists them", Api);
 			}
