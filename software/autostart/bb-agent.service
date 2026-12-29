@@ -1,0 +1,14 @@
+# Runs BB's agent from power-on. install.sh fills in @USER@ and @BB@.
+[Unit]
+Description=BB agent
+After=sound.target systemd-user-sessions.service
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+ExecStart=@BB@/bin/bb-agent
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

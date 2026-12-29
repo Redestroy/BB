@@ -17,7 +17,8 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
 - MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
-- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display` and `share/bb/`.
+- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `share/bb/` and `share/bb-autostart/`.
+- To start BB when the Jetson powers on, see [`autostart/`](autostart/README.md).
 
 ## Folders
 
@@ -28,6 +29,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`config/`](config/) | What the agent reads when it runs |
+| [`autostart/`](autostart/README.md) | Starting the agent and the display at power-on |
 | [`tests/`](tests/) | Tests |
 | [`tools/`](tools/) | Build scripts |
 
@@ -127,4 +129,4 @@ Notes for these parts:
 - **Task selection:** the MRS robot controller runs its list in the order it was given. To choose with another algorithm, keep the waiting tasks in the task module and hand the controller one at a time. `Status::task.selection` names the algorithm.
 - **Display:** `Status` holds data, not layout, so a text display and a graphical one can use the same record.
 - **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed. Use `Agent::Path`.
-- **Start at boot:** the agent and `bb run` must run as the same user, or as root with `BB_SOCKET` set to the agent's socket.
+- **Same user:** the agent and `bb run` must run as the same user, or as root with `BB_SOCKET` set to the agent's socket.
