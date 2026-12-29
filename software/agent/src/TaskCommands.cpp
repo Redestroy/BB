@@ -45,7 +45,7 @@ namespace bb {
 			run_.reset();
 			if (result.ok)
 				return MRS::Device::ActionStatus::DONE;
-			owner_.error_ = result.message;
+			owner_.error_ = owner_.last_error_ = result.message;
 			return MRS::Device::ActionStatus::FAILED;
 		}
 
@@ -72,6 +72,7 @@ namespace bb {
 		};
 
 		void Start(std::int64_t number, const std::string &task) {
+			owner_.last_error_.clear();
 			// Shared with the callback, which a cancelled command also calls.
 			run_ = std::make_shared<Run>(Run{number, task, 0, {}});
 			std::vector<std::string> &output = owner_.status_.task_output;

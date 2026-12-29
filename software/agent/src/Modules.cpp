@@ -7,6 +7,7 @@ namespace bb {
 		modules.push_back(MakeDeviceModule());
 		modules.push_back(MakeBasicModule());
 		modules.push_back(MakeTaskModule());
+		modules.push_back(MakeBehaviourModule());
 		modules.push_back(MakeFaceModule());
 		return modules;
 	}

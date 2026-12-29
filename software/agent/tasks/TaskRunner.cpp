@@ -46,7 +46,7 @@ namespace bb {
 		}
 
 		std::string Explain(FailReason reason, const std::string &error) {
-			if (reason == FailReason::ACTUATOR_FAILED && !error.empty())
+			if (!error.empty())
 				return error;
 			switch (reason) {
 			case FailReason::NO_BEHAVIOUR:
@@ -167,7 +167,14 @@ namespace bb {
 			throw std::runtime_error("the tasks are not paused");
 		CheckNoSafetyBehaviour();
 		auto &controller = agent_.Head().Controller();
-		controller.Executor().Withdraw(kHoldId, controller.World());
+		// MRS clears these fields then, but a behaviour that was paused still needs what it was called for.
+		auto &world = controller.World();
+		std::map<std::string, std::optional<MRS::Environment::WorldFieldEntry>> targets;
+		for (const std::string &path : world.PathsWithPrefix("target."))
+			targets[path] = world.Raw(path);
+		controller.Executor().Withdraw(kHoldId, world);
+		for (const auto &[path, value] : targets)
+			world.Restore(path, value);
 		agent_.State().task.state = TaskState::RUNNING;
 		Publish();
 	}
@@ -242,15 +249,38 @@ namespace bb {
 		});
 	}
 
+	// The listener does not hear of behaviours, but the log has them. A task fails in a later tick than its behaviour; when
+	// both fail in the same tick, the task's own runtime condition ended them.
+	std::string TaskRunner::BehaviourError() const {
+		const auto &log = agent_.Head().Controller().TaskLog();
+		if (log.empty())
+			return "";
+		std::size_t i = log.size() - 1; // the task that fails now
+		while (i > 0 && log[i - 1].event.behaviour && log[i - 1].event.state == MrsState::FAILED && log[i - 1].t < log[i].t)
+			--i;
+		if (i == log.size() - 1)
+			return "";
+		const FailReason reason = log[i].event.reason;
+		return "its behaviour " + log[i].event.task_id +
+		       " failed: " + Explain(reason, reason == FailReason::ACTUATOR_FAILED ? agent_.StepCommands().LastError() : "");
+	}
+
 	void TaskRunner::OnTaskEvent(const MRS::Task::TaskEvent &event) {
 		if (event.task_id == kHoldId || event.behaviour || active_.empty())
 			return;
-		states_[event.task_id] = {event.state, event.reason, agent_.StepCommands().Error()};
 		// A failure goes up from the subtask to the task, one event each.
-		if (event.state != MrsState::FAILED)
+		if (event.state != MrsState::FAILED) {
 			failed_at_.clear();
-		else if (failed_at_.empty())
+		} else if (failed_at_.empty()) {
 			failed_at_ = event.task_id;
+			behaviour_error_ = BehaviourError();
+		}
+		std::string error;
+		if (event.state == MrsState::FAILED)
+			error = !behaviour_error_.empty()                     ? behaviour_error_
+			        : event.reason == FailReason::ACTUATOR_FAILED ? agent_.StepCommands().Error()
+			                                                      : "";
+		states_[event.task_id] = {event.state, event.reason, error};
 		if (event.task_id != active_ || !Ended(event.state))
 			return;
 		std::string &result = agent_.State().task.last_result;
@@ -308,7 +338,7 @@ namespace bb {
 	void TaskRunner::PublishActive() {
 		TaskStatus &status = agent_.State().task;
 		const auto &executor = agent_.Head().Controller().Executor();
-		status.path = executor.StackLabels();
+		status.path = executor.StackLabels(true);
 		if (status.path.empty()) { // the controller takes it in the next round
 			status.path = {active_};
 			return;

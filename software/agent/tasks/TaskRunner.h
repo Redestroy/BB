@@ -48,10 +48,11 @@ namespace bb {
 		struct State {
 			MRS::Task::TaskState state = MRS::Task::TaskState::NEW;
 			MRS::Task::FailReason reason = MRS::Task::FailReason::NONE;
-			std::string error; // of a BB command in the task, when that made it fail
+			std::string error; // why it failed, when there is more to say than the reason
 		};
 
 		void OnTaskEvent(const MRS::Task::TaskEvent &event);
+		std::string BehaviourError() const;
 		std::string PoolState(const State &state) const;
 		void CheckNoSafetyBehaviour();
 		void Publish();
@@ -65,6 +66,7 @@ namespace bb {
 		std::map<std::string, State> states_; // of every task and subtask that was started, by id
 		std::string active_;                  // the task on the controller, or empty
 		std::string failed_at_;               // the innermost subtask of the failure being reported
+		std::string behaviour_error_;         // of that failure, when a behaviour caused it
 		bool restart_ = false;                // stopped, so the next Start begins again
 	};
 } // namespace bb

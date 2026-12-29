@@ -39,6 +39,8 @@ namespace bb {
 		// For Module::Setup: the device classes and ports that a definition can use.
 		MRS::Device::DeviceRegistry &Devices() { return devices_; }
 		LocalPlatform &Platform() { return platform_; }
+		// The functions that F_X can name in tasks and behaviours (MRS spec 02 §8): those of MRS, and what modules add.
+		MRS::Task::FunctionRegistry &Functions() { return functions_; }
 
 		// Replaces the tree with the one in `definition` (.mrsd text, MRS spec 04). The head node in it needs a parameter
 		// `id` of at least 1. Throws MRS::BuildError for a bad definition, and keeps the tree it had. Throws
@@ -49,6 +51,8 @@ namespace bb {
 		// Takes a task back from the controller, as RobotController::CancelTask does, and lets the actuators notice at once.
 		bool CancelTask(const std::string &id);
 		const std::string &Definition() const { return definition_; }
+		// Replaces the behaviours that can make a task's start condition true (MRS spec 03 §7). They stay after a Rebuild.
+		void SetLibrary(MRS::Task::BehaviourLibrary library);
 
 		// Valid until the next Rebuild.
 		MRS::Device::Robot &Robot() { return *robot_; }
@@ -64,6 +68,7 @@ namespace bb {
 		MRS::Device::DeviceRegistry devices_;
 		LocalPlatform platform_;
 		MRS::Task::FunctionRegistry functions_;
+		MRS::Task::BehaviourLibrary library_;
 		std::string definition_;
 		std::unique_ptr<MRS::Device::Robot> robot_;
 		std::unique_ptr<MRS::Robot::RobotController> controller_; // refers to *robot_

@@ -1,0 +1,28 @@
+# BB's own behaviours: they wait until a time condition is true. A task can then begin with one, such as C_W 5.
+# Format: MRS spec 03, section 7. More about behaviours: agent/tasks/README.md.
+# C_3, the condition to stop at, is a placeholder: MRS puts the condition of the task there.
+@: MRS 0.1/
+
+# A number of seconds.
+B: B_E wait C_W any 10 T_1/
+T_1: T_B 0 1 0 C_1 C_2 C_3 T_1/
+C_1: C_N/
+C_2: C_N/
+C_3: C_N/
+T_1: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 1/
+A_2: A_N/
+
+# A moment, in milliseconds since the agent started.
+B: B_E wait_until C_T any 10 T_1/
+T_1: T_B 0 1 0 C_1 C_2 C_3 T_1/
+C_1: C_N/
+C_2: C_N/
+C_3: C_N/
+T_1: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 1/
+A_2: A_N/

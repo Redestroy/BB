@@ -23,7 +23,7 @@ What to know:
 - Tasks run one at a time. When one fails, the next one still runs.
 - A task needs its own id, such as `op.1`. Its subtasks get theirs from it: `op.1.1`, `op.1.2`.
 - **Time goes on during a pause.** MRS counts a wait from when it began, so a 5 s wait that is paused for longer ends right after `task resume`.
-- BB has no MRS behaviours yet, so a task whose start condition is false fails at once. Put a wait in the actions (`A_W`), not in the start condition.
+- When the start condition of a task is false, BB looks for a [behaviour](#behaviours) that makes it true. Without one, the task fails at once.
 - A condition can ask how another task of the set ended: `C_S op.1 DONE`.
 - Tasks come from the local command line, or [over the network](../../network/README.md) from a device with a key.
 
@@ -54,13 +54,50 @@ A_4: A_N/
 
 `A_RUN` is not in MRS. BB adds it [during its own build](../../cmake/Mrs.cmake), so other MRS programs do not know it. [`TaskCommands.h`](../include/bb/TaskCommands.h) explains how it works.
 
+## Behaviours
+
+A behaviour library, a `.mrsb` file, says what BB can do to make a condition true ([MRS spec 03 §7](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/03_Tasks_and_Execution.md#7-the-behaviour-library)). A task does not name a behaviour. It states its start condition, and BB runs the matching behaviour until that condition is true.
+
+BB has two behaviours of its own, in [`wait.mrsb`](../../config/behaviours/wait.mrsb): they wait until a time condition (`C_W` or `C_T`) is true. [`behaviours.mrst`](../../config/tasks/behaviours.mrst) is a task that uses one.
+
+| Command | What it does |
+| --- | --- |
+| `behaviour load` | Reads all libraries again. Not while tasks run |
+| `behaviour list` | Every library and its behaviours, with what keeps BB from using one |
+
+BB loads every `.mrsb` file in the config folder and the [assets folder](../../network/README.md#send-files), with their subfolders, when it starts. After you send a new or changed file, use `behaviour load`.
+
+This one shows a text on the display while a task waits. Its priority, 20, is higher than the 10 of BB's own `wait`, so BB takes this one:
+
+```
+B: B_E wait.shown C_W any 20 T_1/
+T_1: T_B 0 1 0 C_1 C_2 C_3 T_1/
+C_1: C_N/
+C_2: C_N/
+C_3: C_N/
+T_1: T_A 0 1 0 C_1 C_2 A_1..3/
+C_1: C_N/
+C_2: C_N/
+A_1: A_RUN "show 'One moment'"/
+A_2: A_W 1/
+A_3: A_N/
+```
+
+- **Repeats:** a behaviour starts again from its first action until the condition is true. Put an `A_W` in it, or a short command runs many times a second.
+- **Commands:** `A_RUN` works as in a task. A command that still runs when the condition becomes true is ended.
+- **What BB knows:** without a robot body, only time (`C_W`, `C_T`) and how other tasks ended (`C_S`). The MRS library for drones loads too, but its behaviours need devices and values that BB does not have; `behaviour list` says so for each.
+- **Mistakes:** a file with a mistake is left out as a whole. `behaviour load` and `behaviour list` say what is wrong, and so does the agent's log at the start.
+- **Names:** each behaviour needs a name that no other file uses.
+- **Functions:** `F_X` can name the functions built into MRS. To add one, use `HeadNode::Functions` in the `Setup` of a module.
+
 ## Code
 
 | File | Contents |
 | --- | --- |
-| [`TaskReader.h`](TaskReader.h) | Makes a `TaskSet` from text or a file. Knows nothing about running it |
+| [`TaskReader.h`](TaskReader.h) | Makes a `TaskSet` or behaviours from text or a file. Knows nothing about running them |
 | [`TaskRunner.h`](TaskRunner.h) | Hands the tasks of a `TaskSet` to the controller, and writes `Status::task`. Knows nothing about files |
 | [`TaskSelector.h`](TaskSelector.h) | The selection algorithms. So far only `order`; add others here |
-| [`TaskModule.cpp`](TaskModule.cpp) | The commands, which join these parts |
+| [`TaskModule.cpp`](TaskModule.cpp) | The `task` commands, which join these parts |
+| [`BehaviourModule.cpp`](BehaviourModule.cpp) | The `behaviour` commands: finds the libraries and gives them to the head node |
 
 A new source of tasks makes a `TaskSet` and gives it to `TaskRunner::Load` or `Add`.
