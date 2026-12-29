@@ -69,11 +69,12 @@ At startup, and with `scan`, BB looks at the USB, HDMI and camera ports and buil
 bb
   jetson
     display       J4 HDMI, 1920x1080, default (virtual)
+    hub           HUB USB 1-3, USB 2.0 Hub (virtual)
   external
-    keyboard      USB 1-2, USB Keyboard
-    device        USB 1-3, USB Headset
-      microphone  USB 1-3, hw:1,0
-      speaker     USB 1-3, hw:1,0
+    device        J9 USB 1-2, USB Headset
+      microphone  J9 USB 1-2, hw:1,0
+      speaker     J9 USB 1-2, hw:1,0
+    keyboard      J10-lower USB 1-3.1, USB Keyboard
 ```
 
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
