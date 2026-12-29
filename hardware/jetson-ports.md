@@ -14,7 +14,6 @@ When something is connected, change the status of the port or pin and fill in "U
 
 ## Still open
 
-- **Where the external supply enters the Jetson:** J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once. See [power supply](#power-supply).
 - **Power and ground pins** for the UART, PWM and microphone connectors.
 
 ## Power supply
@@ -22,8 +21,10 @@ When something is connected, change the status of the port or pin and fill in "U
 One external 5 V supply feeds the Jetson, the internal display and the other internal devices, with the wiring split between them.
 
 - The Jetson needs 5 V within 5 percent and up to 3 A, and shuts down below 4.25 V. Add the current of the display and the other devices on top of that.
-- All branches share one ground.
-- The display's branch goes straight to the display, not through the Jetson.
+- **Jetson:** through J2 (USB-C). Pins 2 and 4 of J6 are then 5 V outputs only. Never feed power into them while J2 is in use.
+- **Display:** its 5 V branches off at the supply, ahead of the Jetson, so its current does not pass through J2.
+- **Ground:** the grounds of all branches are joined at the supply.
+- **Loads on pins 2 and 4**, such as the external SPI display, draw their current through J2, so count them in the 3 A. NVIDIA's 2.5 A per pin is for powering the board through them. The guide gives no figure for using them as outputs.
 
 ## Connectors
 
@@ -31,7 +32,7 @@ One external 5 V supply feeds the Jetson, the internal display and the other int
 | --- | --- | --- | --- | --- |
 | J1 | SO-DIMM socket | Holds the Jetson module, pre-assembled | Internal | Jetson module |
 | - | microSD slot | Push-push slot | Internal | System card |
-| J2 | USB-C, power only | 5 V, 3 A supply | Unused | |
+| J2 | USB-C, power only | 5 V, 3 A supply | External | [5 V supply](#power-supply) |
 | J3 | Ethernet (RJ45) | Gigabit | External | Network |
 | J4 | HDMI | Only video output connector on the board | Internal | [3.2 inch display](#internal-display-hdmi-on-j4). Not wired yet |
 | J5 | Camera connector | MIPI CSI-2 input. Cannot drive a display | Unused | |
@@ -55,7 +56,7 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 - Signals are 3.3 V. The I2C lines have 2.2 kOhm pull-ups to 3.3 V, and the other signals pass through level shifters.
 - "Default" is how the pin is set up out of the box. Pins named after SPI, I2S, PWM or UART flow control start as GPIO and must be switched with Jetson-IO before they work as that interface.
 - "Linux GPIO" is the number used by the older sysfs interface. The Jetson.GPIO library can use the header pin number instead.
-- The power pins are always on while the board has power. Each 5 V pin is rated for 2.5 A when used to power the board.
+- The power pins are always on while the board has power. BB is powered through J2, so pins 2 and 4 are outputs only. See [power supply](#power-supply).
 
 | Pin | Signal | Default | Linux GPIO | Status | Used by |
 | --- | --- | --- | --- | --- | --- |
