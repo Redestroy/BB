@@ -43,6 +43,7 @@ TEST_CASE("the status record survives writing and reading") {
 	s.task.action = "A_W 2";
 	s.task.step = 2, s.task.steps = 3, s.task.waiting = 4, s.task.succeeded = 5, s.task.failed = 6;
 	s.task.last_result = "op.0 SUCCEEDED";
+	s.task_output = {"a\tb", "c"};
 	s.devices = {{0, "bb", "head", false, false, true, ""}, {1, "cam", "camera", true, true, false, "USB 1-2"}};
 
 	const bb::Status r = bb::ReadStatus(bb::WriteStatus(s));
@@ -61,6 +62,7 @@ TEST_CASE("the status record survives writing and reading") {
 	CHECK(r.task.path == s.task.path);
 	CHECK(r.task.failed == 6);
 	CHECK(r.task.last_result == s.task.last_result);
+	CHECK(r.task_output == s.task_output);
 	REQUIRE(r.devices.size() == 2);
 	CHECK(r.devices[1].name == "cam");
 	CHECK(r.devices[1].external);

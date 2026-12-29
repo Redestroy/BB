@@ -1,5 +1,5 @@
 #pragma once
-// Runs command lines from any source: the socket now; tasks and the network later.
+// Runs command lines from any source: the socket and tasks now; the network later.
 #include <cstdint>
 #include <map>
 #include <memory>

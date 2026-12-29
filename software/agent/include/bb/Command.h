@@ -48,7 +48,8 @@ namespace bb {
 		std::string usage; // the arguments, for example "FILE"
 		std::string help;  // one line
 		std::function<Outcome(const Call &)> run;
-		bool query = false; // only reads state: not reported as the last or a running command in Status
+		bool query = false;    // only reads state: not reported as the last or a running command in Status
+		bool in_tasks = false; // a task may use it as a step (TaskCommands.h)
 	};
 
 	class CommandRegistry {

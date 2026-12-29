@@ -48,6 +48,7 @@ namespace bb {
 		struct State {
 			MRS::Task::TaskState state = MRS::Task::TaskState::NEW;
 			MRS::Task::FailReason reason = MRS::Task::FailReason::NONE;
+			std::string error; // of a BB command in the task, when that made it fail
 		};
 
 		void OnTaskEvent(const MRS::Task::TaskEvent &event);

@@ -6,6 +6,7 @@ add_library(bb_agent_core STATIC
 	src/HeadNode.cpp
 	src/Process.cpp
 	src/SocketServer.cpp
+	src/TaskCommands.cpp
 )
 target_include_directories(bb_agent_core PUBLIC include)
 target_link_libraries(bb_agent_core PUBLIC bb_client mrs_core PRIVATE bb_options)

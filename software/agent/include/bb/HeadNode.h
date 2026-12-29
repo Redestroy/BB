@@ -46,6 +46,8 @@ namespace bb {
 		void Rebuild(const std::string &definition);
 		// A task is on the controller, so the tree has to stay. Paused tasks count.
 		bool Busy() const;
+		// Takes a task back from the controller, as RobotController::CancelTask does, and lets the actuators notice at once.
+		bool CancelTask(const std::string &id);
 		const std::string &Definition() const { return definition_; }
 
 		// Valid until the next Rebuild.

@@ -45,6 +45,37 @@ endif()
 
 add_library(mrs_warnings INTERFACE)  # libmrs expects its top-level CMakeLists.txt to define this
 add_subdirectory("${mrs_dir}/core" "${CMAKE_BINARY_DIR}/mrs_core" EXCLUDE_FROM_ALL)
+
+# MRS's list of action codes is fixed, and none of them carries text. BB adds one, A_RUN "COMMAND", for its own commands in
+# tasks (agent/include/bb/TaskCommands.h), by building changed copies of two MRS files. The MRS folder stays as it is.
+function(bb_change_mrs file before after)
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mrs_dir}/core/${file}")
+	file(READ "${mrs_dir}/core/${file}" text)
+	string(FIND "${text}" "${before}" at)
+	if(at EQUAL -1)
+		message(FATAL_ERROR "MRS: ${file} has changed, so cmake/Mrs.cmake cannot add A_RUN to it")
+	endif()
+	string(REPLACE "${before}" "${after}" text "${text}")
+	set(copy "${CMAKE_BINARY_DIR}/mrs_changed/${file}")
+	set(old "")
+	if(EXISTS "${copy}")
+		file(READ "${copy}" old)
+	endif()
+	if(NOT text STREQUAL old) # else it would be built again every time
+		file(WRITE "${copy}" "${text}")
+	endif()
+	get_target_property(sources mrs_core SOURCES)
+	list(TRANSFORM sources REPLACE "^${file}$" "${copy}")
+	set_target_properties(mrs_core PROPERTIES SOURCES "${sources}")
+endfunction()
+# The parser takes a text; what MRS keeps is the number that BB puts in its place.
+bb_change_mrs(src/device/Action.cpp
+	"{\"A_ZQ\", \"ZONE_QUEUE\", ArgLayout::I64},"
+	"{\"A_ZQ\", \"ZONE_QUEUE\", ArgLayout::I64}, {\"A_RUN\", \"RUN\", ArgLayout::I64},")
+bb_change_mrs(src/protocol/Parser.cpp
+	"// Leaf action: values by layout, checked by packing (spec 02 §2)."
+	"if (code == \"A_RUN\") return c.Str();")
+
 add_subdirectory("${mrs_dir}/algorithms" "${CMAKE_BINARY_DIR}/mrs_algorithms" EXCLUDE_FROM_ALL)
 
 add_library(bb_doctest INTERFACE)

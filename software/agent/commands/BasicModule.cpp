@@ -1,4 +1,4 @@
-// show, play, exec and api.
+// show, play, exec and api. Tasks can use them too.
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
@@ -244,7 +244,8 @@ namespace bb {
 			void Setup(Agent &agent) override {
 				const auto add = [&agent](const char *name, const char *usage, const char *help,
 				                          Outcome (*run)(Agent &, const Call &)) {
-					agent.Commands().Add({name, usage, help, [&agent, run](const Call &call) { return run(agent, call); }});
+					agent.Commands().Add(
+					    {name, usage, help, [&agent, run](const Call &call) { return run(agent, call); }, false, true});
 				};
 				add("show", "[--on DISPLAY] [TEXT]", "shows text on a display, '\\n' starts a new line; without TEXT, clears it",
 				    Show);

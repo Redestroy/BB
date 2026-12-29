@@ -49,6 +49,15 @@ namespace bb {
 		return controller_ && !controller_->Idle();
 	}
 
+	bool HeadNode::CancelTask(const std::string &id) {
+		const double t = platform_.Time();
+		if (!controller_->CancelTask(id, t))
+			return false;
+		// Not left to the next tick: by then a task with the same id can have begun.
+		robot_->blocks.actuators.Update(t);
+		return true;
+	}
+
 	void HeadNode::Rebuild(const std::string &definition) {
 		if (Busy())
 			throw std::logic_error("the device tree cannot change while a task is active");

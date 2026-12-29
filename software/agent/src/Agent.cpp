@@ -9,7 +9,8 @@
 
 namespace bb {
 	Agent::Agent(std::string config_dir, std::vector<std::unique_ptr<Module>> modules)
-	    : config_dir_(std::move(config_dir)), modules_(std::move(modules)), runner_(commands_, status_) {
+	    : config_dir_(std::move(config_dir)), modules_(std::move(modules)), runner_(commands_, status_),
+	      task_commands_(commands_, runner_, head_, status_) {
 		status_.version = BB_VERSION;
 		head_.SetRebuiltCallback([this] {
 			for (auto &module : modules_)

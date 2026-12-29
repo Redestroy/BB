@@ -279,9 +279,10 @@ TEST_CASE("another selection algorithm can be added and chosen") {
 	};
 	struct Host : bb::Module {
 		bool ready = false;
-		bb::TaskReader reader;
+		std::unique_ptr<bb::TaskReader> reader;
 		std::unique_ptr<bb::TaskRunner> runner;
 		void Setup(bb::Agent &agent) override {
+			reader = std::make_unique<bb::TaskReader>(agent.StepCommands());
 			auto selectors = bb::MakeTaskSelectors();
 			selectors.push_back(std::make_unique<Last>(&ready));
 			runner = std::make_unique<bb::TaskRunner>(agent, std::move(selectors));
@@ -293,7 +294,7 @@ TEST_CASE("another selection algorithm can be added and chosen") {
 	std::vector<std::unique_ptr<bb::Module>> modules;
 	modules.emplace_back(host);
 	Fixture f(std::move(modules));
-	host->runner->Add(host->reader.FromText(Wait("op.1", "0.01") + Wait("op.2", "0.01"), "test"));
+	host->runner->Add(host->reader->FromText(Wait("op.1", "0.01") + Wait("op.2", "0.01"), "test"));
 	host->runner->Select("last");
 	CHECK(f.Task().selection == "last");
 	host->runner->Start();
