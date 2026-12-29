@@ -40,6 +40,7 @@ namespace bb::display {
 	}
 
 	Image &PixelDisplay::Layer(int level) {
+		touched_ = true;
 		return layers_.try_emplace(level, options_.frame.width, options_.frame.height).first->second;
 	}
 
@@ -74,6 +75,9 @@ namespace bb::display {
 			all_ = true;
 			return;
 		}
+		if (!touched_ && !all_)
+			return;
+		touched_ = false;
 		Compose();
 		int first = -1, last = -1;
 		for (int y = 0; y < picture_.Height(); ++y) {

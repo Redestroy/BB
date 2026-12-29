@@ -188,16 +188,31 @@ namespace bb::display {
 		return &frames_.at(current->frame);
 	}
 
+	const Face::Frame *Face::FrameOf(const Part &part, double now) const {
+		const auto look = looks_.find(part.name);
+		return look == looks_.end() ? nullptr : FrameAt(look->second.animation, std::max(0.0, now - since_));
+	}
+
+	std::vector<const void *> Face::Shown(double now) const {
+		std::vector<const void *> shown;
+		for (const Part &part : parts_) {
+			const auto look = looks_.find(part.name);
+			shown.push_back(FrameOf(part, now));
+			shown.push_back(look != looks_.end() && look->second.mirrored ? &look->second : nullptr);
+		}
+		return shown;
+	}
+
 	void Face::Draw(Image &image, const Rect &area, double now) const {
 		const double scale = std::min(area.width / width_, area.height / height_);
 		const double left = area.x + (area.width - width_ * scale) / 2, top = area.y + (area.height - height_ * scale) / 2;
 		for (const Part &part : parts_) {
-			const auto look = looks_.find(part.name);
-			const Frame *frame = look == looks_.end() ? nullptr : FrameAt(look->second.animation, std::max(0.0, now - since_));
+			const Frame *frame = FrameOf(part, now);
 			if (!frame)
 				continue;
+			const bool mirrored = looks_.at(part.name).mirrored;
 			const auto place = [&](PointF p) {
-				const double x = look->second.mirrored ? part.width - p.x : p.x;
+				const double x = mirrored ? part.width - p.x : p.x;
 				return PointF{left + (part.x + x) * scale, top + (part.y + p.y) * scale};
 			};
 			for (const Shape &shape : *frame) {
