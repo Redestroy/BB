@@ -13,24 +13,22 @@
 
 namespace bb {
 	namespace {
-		constexpr std::uintmax_t kMaxFile = 1024 * 1024; // bytes; reading and parsing must not hold up the agent
-
 		// Replaces the text of every A_RUN with its number, which is what MRS can carry.
-		void NumberCommands(MRS::Protocol::Record &record, TaskCommands &commands) {
+		void NumberCommands(MRS::Protocol::Record &record, TaskCommands &commands, bool network) {
 			using MRS::Protocol::Field;
 			if (record.code == kRunAction)
-				record.fields.at(0) = Field::MakeInt(commands.Add(record.fields.at(0).s));
+				record.fields.at(0) = Field::MakeInt(commands.Add(record.fields.at(0).s, network));
 			if (record.code == "A_FN" && record.fields.at(0).s == kRunAction)
 				throw std::runtime_error("A_FN cannot make A_RUN: a command is a text, not a number");
 			for (MRS::Protocol::Record &child : record.children) {
 				if (record.code == "A_MAP" && child.code == kRunAction)
 					throw std::runtime_error("A_RUN cannot be in A_MAP: a task runs one command at a time");
-				NumberCommands(child, commands);
+				NumberCommands(child, commands, network);
 			}
 		}
 	} // namespace
 
-	TaskSet TaskReader::FromText(const std::string &text, const std::string &name) const {
+	TaskSet TaskReader::FromText(const std::string &text, const std::string &name, bool network) const {
 		auto parsed = MRS::Protocol::Parse(text);
 		if (!parsed.Ok()) {
 			const auto end = text.begin() + static_cast<std::ptrdiff_t>(std::min(parsed.error->offset, text.size()));
@@ -44,7 +42,7 @@ namespace bb {
 		for (auto &record : parsed.document.records) {
 			if (record.kind != 'T')
 				continue;
-			NumberCommands(record, commands_);
+			NumberCommands(record, commands_, network);
 			set.tasks.push_back(factory.BuildTask(record));
 			MRS::Task::AssignTreeIds(*set.tasks.back());
 		}
@@ -56,7 +54,7 @@ namespace bb {
 	TaskSet TaskReader::FromFile(const std::string &path) const {
 		if (!std::filesystem::is_regular_file(path))
 			throw std::runtime_error("there is no file " + path);
-		if (std::filesystem::file_size(path) > kMaxFile)
+		if (std::filesystem::file_size(path) > kMaxText)
 			throw std::runtime_error(path + " is too large for a task file");
 		std::ifstream in(path, std::ios::binary);
 		std::ostringstream text;

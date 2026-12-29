@@ -1,5 +1,5 @@
 #pragma once
-// Runs command lines from any source: the socket and tasks now; the network later.
+// Runs command lines from any source: the socket, also for what came over the network, and tasks.
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -19,7 +19,10 @@ namespace bb {
 
 		// Starts a command line and returns its id. `done` is called exactly once: before Run returns for a command
 		// that ends at once, else from a later Poll or Cancel. Never throws for a bad line; that is an error result.
-		std::uint64_t Run(const std::string &line, Source source, Print print, Done done);
+		std::uint64_t Run(const Request &request, Print print, Done done);
+		std::uint64_t Run(const std::string &line, Source source, Print print, Done done) {
+			return Run(Request{line, source}, std::move(print), std::move(done));
+		}
 		// Stops a running command, which then ends with the error "cancelled". False when it has already ended.
 		bool Cancel(std::uint64_t id);
 		void CancelAll();

@@ -9,6 +9,8 @@ namespace bb {
 			return std::to_string(n) + (n == 1 ? " task" : " tasks");
 		}
 
+		constexpr const char *kFromNetwork = "tasks from the network";
+
 		class TaskModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
@@ -43,21 +45,22 @@ namespace bb {
 			}
 
 			Outcome Load(Agent &agent, const Call &call) {
-				if (call.args.size() != 1)
+				if (call.args.size() != (call.text.empty() ? 1u : 0u))
 					return Result::Error("usage: task load FILE");
-				TaskSet set = reader_->FromFile(agent.Path(call.args[0]));
+				TaskSet set = call.text.empty() ? reader_->FromFile(agent.Path(call.args[0], call.network))
+				                                : reader_->FromText(call.text, kFromNetwork, call.network);
 				const std::string count = Count(set.tasks.size());
 				runner_->Load(std::move(set));
 				return Result::Ok(count + " loaded");
 			}
 
 			Outcome Add(const Call &call) {
-				if (call.args.empty())
+				if (call.args.empty() == call.text.empty())
 					return Result::Error("usage: task add TASK");
-				std::string text; // the words again as one line: MRS text needs no quotes or line breaks
+				std::string text = call.text; // else the words again as one line: MRS text needs no quotes or line breaks
 				for (const std::string &word : call.args)
 					text += (text.empty() ? "" : " ") + word;
-				TaskSet set = reader_->FromText(text, "added tasks");
+				TaskSet set = reader_->FromText(text, call.text.empty() ? "added tasks" : kFromNetwork, call.network);
 				const std::string count = Count(set.tasks.size());
 				runner_->Add(std::move(set));
 				return Result::Ok(count + " added");

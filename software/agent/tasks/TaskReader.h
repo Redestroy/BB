@@ -1,6 +1,6 @@
 #pragma once
 // Turns MRS task text into tasks. It knows nothing about running them: a TaskSet is all that a source of tasks and the
-// TaskRunner share. Another source, such as a network command later, makes a TaskSet and hands it to the same runner.
+// TaskRunner share. Another source, such as the network, makes a TaskSet and hands it to the same runner.
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,7 +22,8 @@ namespace bb {
 		// `commands` gets the BB commands in the tasks.
 		explicit TaskReader(TaskCommands &commands) : commands_(commands) {}
 
-		TaskSet FromText(const std::string &text, const std::string &name) const;
+		// `network`: see Request in Protocol.h.
+		TaskSet FromText(const std::string &text, const std::string &name, bool network = false) const;
 		TaskSet FromFile(const std::string &path) const;
 
 	  private:

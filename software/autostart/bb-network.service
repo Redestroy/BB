@@ -1,0 +1,17 @@
+# Takes commands from the local network, from power-on. It opens its port only when there is a key (`bb key add`).
+# install.sh fills in @USER@ and @BB@.
+[Unit]
+Description=BB network commands
+Wants=bb-agent.service
+After=bb-agent.service network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+ExecStart=@BB@/bin/bb-network
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

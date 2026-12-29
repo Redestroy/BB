@@ -2,7 +2,7 @@
 # Makes BB start at power-on, or stops that again. For the BB folder this script is in, and the user who calls sudo.
 #   sudo install.sh          sudo install.sh remove
 set -eu
-units="bb-agent.service bb-display.service"
+units="bb-agent.service bb-display.service bb-network.service"
 
 fail() {
 	echo "install.sh: $*" >&2
@@ -16,7 +16,10 @@ case ${1:-} in
 remove)
 	# shellcheck disable=SC2086
 	systemctl disable --now $units || true
-	rm -f /etc/systemd/system/bb-agent.service /etc/systemd/system/bb-display.service /usr/local/lib/bb/bb-screen
+	for unit in $units; do
+		rm -f "/etc/systemd/system/$unit"
+	done
+	rm -f /usr/local/lib/bb/bb-screen
 	rmdir /usr/local/lib/bb 2>/dev/null || true
 	systemctl daemon-reload
 	echo "BB no longer starts at power-on."
@@ -32,7 +35,9 @@ bb=$(cd "$here/../.." && pwd)
 case $bb$user in
 *[!A-Za-z0-9/._-]*) fail "the folder $bb has characters that do not fit into a service file" ;;
 esac
-[ -x "$bb/bin/bb-agent" ] && [ -x "$bb/bin/bb-display" ] || fail "no bb-agent and bb-display in $bb/bin"
+for program in bb-agent bb-display bb-network; do
+	[ -x "$bb/bin/$program" ] || fail "no $program in $bb/bin"
+done
 [ -e /dev/tty8 ] || fail "there is no text console 8"
 
 # An agent that was started by hand holds the socket.
@@ -52,4 +57,5 @@ systemctl daemon-reload
 systemctl enable $units
 # shellcheck disable=SC2086
 systemctl restart $units
-echo "BB runs now and at every power-on. On the monitor: Ctrl-Alt-F8 BB, Ctrl-Alt-F7 desktop, Ctrl-Alt-F1 login."
+echo "BB runs now and at every power-on. It takes commands from the network once there is a key: bb key add."
+echo "On the monitor: Ctrl-Alt-F8 BB, Ctrl-Alt-F7 desktop, Ctrl-Alt-F1 login."

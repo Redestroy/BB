@@ -27,6 +27,7 @@ target_compile_definitions(bb_options INTERFACE BB_VERSION="${PROJECT_VERSION}")
 enable_testing()
 find_package(Threads REQUIRED) # for the tests: before glibc 2.34, threads are not part of the C library
 include(cmake/Mrs.cmake)
+include(cmake/Network.cmake)
 
 # bb_add_test(<name> <file in tests/> [libraries...]): one test program, run by ctest. Modules link bb_modules.
 function(bb_add_test name source)
@@ -44,9 +45,10 @@ add_subdirectory(client)
 add_subdirectory(agent)
 add_subdirectory(devices)
 add_subdirectory(display)
+add_subdirectory(network)
 add_subdirectory(tests)
 
 install(DIRECTORY config/ DESTINATION share/bb)
 # Not in share/bb, which is only what the agent reads.
-install(FILES autostart/bb-agent.service autostart/bb-display.service DESTINATION share/bb-autostart)
+install(FILES autostart/bb-agent.service autostart/bb-display.service autostart/bb-network.service DESTINATION share/bb-autostart)
 install(PROGRAMS autostart/bb-screen autostart/install.sh DESTINATION share/bb-autostart)

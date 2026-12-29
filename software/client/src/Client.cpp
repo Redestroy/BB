@@ -6,8 +6,6 @@
 #include <sys/un.h>
 #include <unistd.h>
 
-#include "bb/Text.h"
-
 namespace bb {
 	Client::Client(Source source, const std::string &path) : source_(source) {
 		sockaddr_un address{};
@@ -38,9 +36,11 @@ namespace bb {
 	}
 
 	void Client::Start(const std::string &line) {
-		const std::string request = std::string(Name(source_)) + " " + CleanLine(line) + "\n";
-		if (request.size() > kMaxLine)
-			throw std::invalid_argument("the command is too long");
+		Start(Request{line, source_});
+	}
+
+	void Client::Start(const Request &wanted) {
+		const std::string request = WriteRequest(wanted);
 		for (std::size_t sent = 0; sent < request.size();) {
 			const ssize_t n = send(fd_, request.data() + sent, request.size() - sent, MSG_NOSIGNAL);
 			if (n < 0 && errno == EINTR)

@@ -5,10 +5,14 @@
 #include "bb/Text.h"
 
 namespace bb {
-	std::uint64_t CommandRunner::Run(const std::string &line, Source source, Print print, Done done) {
+	std::uint64_t CommandRunner::Run(const Request &request, Print print, Done done) {
+		const std::string &line = request.line;
+		const Source source = request.source;
 		const std::uint64_t id = next_id_++;
 		Call call;
 		call.source = source;
+		call.text = request.text;
+		call.network = request.network;
 		call.print = [print = std::move(print)](const std::string &text) {
 			if (!print)
 				return;
@@ -22,6 +26,8 @@ namespace bb {
 			command = commands_.Find(words, call.args);
 			if (command && source == Source::TASK && !command->in_tasks)
 				outcome = Result::Error("a task cannot use '" + command->name + "'");
+			else if (command && request.read_only && !command->query)
+				outcome = Result::Error(kReadOnly);
 			else if (command) {
 				if (!command->quiet) {
 					++status_.activity.count;

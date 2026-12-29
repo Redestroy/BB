@@ -32,6 +32,7 @@ namespace bb {
 		// The same without waiting, for a program with its own loop: Start a command, then call Poll until it returns
 		// a result. Fd() becomes readable when there is something to Poll. One command at a time per Client.
 		void Start(const std::string &line);
+		void Start(const Request &request); // its source counts, not the one of the Client
 		std::optional<Result> Poll(const OnLine &on_line);
 		int Fd() const { return fd_; }
 
