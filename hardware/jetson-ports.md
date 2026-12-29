@@ -14,12 +14,17 @@ When something is connected, change the status of the port or pin and fill in "U
 
 ## Still open
 
-- **Robot body status and command port:** planned for "J11", but on this board J11 is a set of holes for power and reset buttons. This file assumes J13, the Micro-USB connector, until that is confirmed. On J13 the Jetson acts as the USB device, so the body must be the USB host. A scan of the Jetson's own USB ports cannot see the body there, so the body has to send its device tree itself.
-- **Bluetooth adapter:** J9 is for the robot and may take the adapter later, but it has one socket. Using both at once needs a USB hub, or the adapter in the free socket of J10.
-- **Power for the internal display:** its own 5 V feed, routed separately. See [internal display](#internal-display-hdmi-on-j4).
-- **External power supply:** J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once.
+- **Bluetooth adapter (later, if needed):** J9 stays a robot port with or without it. JB may use J13 instead, but NVIDIA lists only device and recovery mode for J13, and an adapter needs a host port. Test that before planning on it. Otherwise it needs J9 or a USB hub.
+- **Where the external supply enters the Jetson:** J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once. See [power supply](#power-supply).
 - **Power and ground pins** for the UART, PWM and microphone connectors.
-- **Battery level (later):** the Jetson has no analog input, so a GPIO pin can only show a low-battery signal as on or off. Reading a level needs a battery gauge or analog converter, for example on I2C (pins 3 and 5).
+
+## Power supply
+
+One external 5 V supply feeds the Jetson, the internal display and the other internal devices, with the wiring split between them.
+
+- The Jetson needs 5 V within 5 percent and up to 3 A, and shuts down below 4.25 V. Add the current of the display and the other devices on top of that.
+- All branches share one ground.
+- The display's branch goes straight to the display, not through the Jetson.
 
 ## Connectors
 
@@ -35,12 +40,12 @@ When something is connected, change the status of the port or pin and fill in "U
 | J7 | 4-pin fan header | 5 V fans only. Not fitted on some units. See [pin table](#fan-header-j7) | Unused | |
 | J8 | Coin-cell socket | Optional | Unused | |
 | - | USB hub | On the board, between the Jetson module and J10. Linux: `1-3` | Internal | J10 |
-| J9 | USB 3.0 Type-A | Linux: `1-2`, and `2-1` for USB 3 devices. Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | External | Robot, fast communication. Bluetooth adapter possible later |
-| J10 (upper) | USB 2.0 Type-A | Linux: `1-3.2`. Host only | External | Keyboard, or nothing connected |
+| J9 | USB 3.0 Type-A | Linux: `1-2`, and `2-1` for USB 3 devices. Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | External | Robot, fast communication |
+| J10 (upper) | USB 2.0 Type-A | Linux: `1-3.2`. Host only | External | Robot body status and commands, also scanned for the body's device tree |
 | J10 (lower) | USB 2.0 Type-A | Linux: `1-3.1`. Host only | External | Keyboard, or nothing connected |
 | J11 | 8-pin button header | Optional alternative to J12. See [pin table](#optional-button-header-j11) | Unused | |
 | J12 | 12-pin button header | See [pin table](#button-header-j12) | Per pin | |
-| J13 | Micro-USB 2.0 | Device mode and recovery mode. Cannot power the board | External | Robot body status and commands ([assumed](#still-open)) |
+| J13 | Micro-USB 2.0 | Device mode and recovery mode. Cannot power the board | Unused | |
 
 "Linux" is the port's address, as `bb run tree` shows it. Those of the USB 2 side were found by plugging a keyboard into each connector. `2-1` comes from NVIDIA's device tree on the board and has not been tried with a USB 3 device.
 
@@ -57,9 +62,9 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 | --- | --- | --- | --- | --- | --- |
 | 1 | 3.3 V | Power | - | Unused | |
 | 2 | 5 V | Power | - | Unused | |
-| 3 | I2C1_SDA | I2C | 75 | Unused | |
+| 3 | I2C1_SDA | I2C | 75 | Internal | Battery gauge (later): data |
 | 4 | 5 V | Power | - | External | External SPI: 5 V supply (VCC) |
-| 5 | I2C1_SCL | I2C | 74 | Unused | |
+| 5 | I2C1_SCL | I2C | 74 | Internal | Battery gauge (later): clock |
 | 6 | GND | Ground | - | Unused | |
 | 7 | GPIO09 (audio clock) | GPIO | 216 | Unused | |
 | 8 | UART1_TX | UART | 48 | External | External UART transmit |
@@ -69,7 +74,7 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 | 12 | I2S0_SCLK | GPIO | 79 | External | External microphone clock (I2S) |
 | 13 | SPI1_SCK | GPIO | 14 | Internal | Internal SPI: clock |
 | 14 | GND | Ground | - | Unused | |
-| 15 | GPIO12 | GPIO | 194 | Unused | |
+| 15 | GPIO12 | GPIO | 194 | Internal | Internal SPI: interrupt of the CAN module (later) |
 | 16 | SPI1_CS1 | GPIO | 232 | Internal | Internal SPI: second chip select |
 | 17 | 3.3 V | Power | - | External | External SPI: 3.3 V for the backlight (LED) |
 | 18 | SPI1_CS0 | GPIO | 15 | Internal | Internal SPI: chip select |
@@ -98,7 +103,8 @@ The board has no CAN connector. A CAN link would need an adapter, such as USB to
 
 Pins 8 and 10 are `/dev/ttyTHS1` in Linux. The pins marked "External SPI" are reserved for the [external SPI interface](#external-spi-interface-j6) and are not wired yet.
 
-- **Internal SPI** (pins 13, 16, 18, 22 and 37) has nothing on it yet. A CAN to SPI module may be added later. Such modules usually also need a GPIO pin for their interrupt signal. Pins 7, 11, 15 and 36 are free. Its signals must be 3.3 V.
+- **Internal SPI** (pins 13, 16, 18, 22 and 37) has nothing on it yet. A CAN to SPI module may be added later, with its interrupt on pin 15. Its signals must be 3.3 V.
+- **Battery gauge (later):** on I2C, pins 3 and 5. The Jetson has no analog input, so a GPIO pin alone cannot read a battery level.
 - **Microphone:** it must be a digital I2S one. Pin 40 is the I2S output, which a microphone does not need. It stays unused, but switches to I2S together with the other three.
 - **UART:** only transmit and receive are assigned. The flow control pins (11 and 36) stay unused.
 - **Shared pins:** none of these roles share a pin.
@@ -156,8 +162,7 @@ NVIDIA's guide lists no DisplayPort or DSI display connector on this board. The 
 
 The screen is the [Waveshare 3.2inch HDMI LCD (H)](https://www.waveshare.com/product/raspberry-pi/displays/lcd-oled/3.2inch-hdmi-lcd-h.htm): 480 x 800, portrait, no touch.
 
-- **Power:** a separate 5 V feed to its "Only Power" port, sharing its ground with the Jetson. No USB port of the Jetson is needed.
-- **Without a separate feed:** JB ran it on a Raspberry Pi with no separate USB connection. Whether J4 alone can power it on this board is not known, so try that before leaving the feed out.
+- **Power:** its own branch of the [external 5 V supply](#power-supply), to its "Only Power" port. No USB port of the Jetson is needed.
 - **Current:** Waveshare publishes no figure. Measure it before sizing the supply.
 - **Picture:** the screen has not been tried on this board. Test it before fixing it in place, because the Jetson only outputs modes that the screen reports, and 480 x 800 is an unusual one.
 
