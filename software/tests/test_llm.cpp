@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <httplib.h>
@@ -50,6 +51,7 @@ namespace {
 			server_.Post("/v1/chat/completions", [this](const httplib::Request &request, httplib::Response &response) {
 				std::unique_lock<std::mutex> lock(mutex_);
 				last_ = Json::parse(request.body);
+				headers_ = request.headers;
 				++requests;
 				const int status = status_;
 				const std::string answer = answer_;
@@ -64,6 +66,19 @@ namespace {
 					                          {"usage", {{"prompt_tokens", 400}, {"completion_tokens", 20}}}}
 					                         .dump(),
 					                     "application/json");
+			});
+			server_.Post("/v1/messages", [this](const httplib::Request &request, httplib::Response &response) {
+				const std::lock_guard<std::mutex> lock(mutex_);
+				last_ = Json::parse(request.body);
+				headers_ = request.headers;
+				++requests;
+				response.set_content(
+				    Json{{"content",
+				          {{{"type", "thinking"}, {"thinking", ""}, {"signature", "x"}}, {{"type", "text"}, {"text", answer_}}}},
+				         {"stop_reason", stop_reason},
+				         {"usage", {{"input_tokens", 1000}, {"output_tokens", 200}}}}
+				        .dump(),
+				    "application/json");
 			});
 			const int port = server_.bind_to_any_port("127.0.0.1");
 			REQUIRE(port > 0);
@@ -85,11 +100,17 @@ namespace {
 			const std::lock_guard<std::mutex> lock(mutex_);
 			return last_;
 		}
+		std::string Header(const std::string &name) {
+			const std::lock_guard<std::mutex> lock(mutex_);
+			const auto header = headers_.find(name);
+			return header == headers_.end() ? "" : header->second;
+		}
 		std::string System() { return Last()["messages"][0]["content"]; }
 
 		std::string url;
 		std::atomic<int> checks{0}, requests{0};
 		std::atomic<bool> wait{false};
+		std::string stop_reason = "end_turn"; // of Claude's interface
 
 	  private:
 		httplib::Server server_;
@@ -97,6 +118,7 @@ namespace {
 		std::mutex mutex_;
 		std::string answer_;
 		int status_ = 200;
+		httplib::Headers headers_;
 		Json last_;
 	};
 
@@ -129,6 +151,7 @@ namespace {
 			File("sys/class/drm/card0-HDMI-A-1/status", "connected\n"); // see test_devices.cpp
 			setenv("BB_SCAN_ROOT", folder.c_str(), 1);
 			setenv("BB_ASSETS", (folder + "/assets").c_str(), 1);
+			setenv("BB_STATE", (folder + "/state").c_str(), 1);
 			setenv("BB_LLM", BB_BIN_DIR "/bb-llm", 1);
 			setenv("HOME", "/nowhere", 1);
 			agent = std::make_unique<bb::Agent>(folder, bb::MakeModules());
@@ -293,7 +316,7 @@ TEST_CASE("what came over the network stays limited to BB's folders") {
 
 TEST_CASE("a model that is off, or has no usable answer, is passed over") {
 	Model second(Commands({{"emote", "serious"}}));
-	const std::string rest = Backend("other", second.url, "") + "[route command]\nuse = pc, other\n" + kLevels;
+	const std::string rest = Backend("other", second.url, "price = 0 0\n") + "[route command]\nuse = pc, other\n" + kLevels;
 	SUBCASE("off") {
 		Fixture f(Backend("pc", kOff) + rest);
 		CHECK(f.Run("do be serious").ok);
@@ -397,7 +420,7 @@ TEST_CASE("local settings win, and thinking can be turned off") {
 
 TEST_CASE("only a private backend learns the names of devices") {
 	std::istringstream lines("text\tx\ncommand\tshow\t[--on DISPLAY] [TEXT]\tshows text\nprivate\tshow\tDISPLAY\tdesk\tdoor\n"
-	                         "backend\ta\thttp://a\tm\t\t30\tcloud\n");
+	                         "backend\ta\topenai\thttp://a\tm\t\t30\tcloud\t\t0\t0\n");
 	const bb::llm::Request request = bb::llm::ReadRequest(lines);
 	CHECK(Contains(bb::llm::MakePrompt(request, true).system,
 	               "\nshow [--on DISPLAY] [TEXT]: shows text. DISPLAY is one of: desk, door\n"));
@@ -426,4 +449,177 @@ TEST_CASE("a word from the usage is not an argument") {
 	CHECK(bb::llm::ReadAnswer(request, answer) == "kind\tcommands\nrun\thelp\nrun\tshow OK\n");
 	request.text = "write TEXT on the display"; // it was said
 	CHECK(Contains(bb::llm::ReadAnswer(request, answer), "run\tshow TEXT OK\n"));
+}
+
+namespace {
+	// A paid backend. One request with the answer of Model costs 1000 * $1 + 200 * $5 for a million, so $0.002, with
+	// Claude's interface; the most it can cost is more than $0.005.
+	std::string Paid(const Model &model, const std::string &type, const std::string &key) {
+		return "[backend paid]\ntype = " + type + "\nurl = " + model.url + "\nmodel = big\nprice = 1 5\nkey_file = " + key +
+		       "\n[route command]\nuse = paid\n" + kLevels;
+	}
+	struct PaidFixture : Fixture {
+		explicit PaidFixture(const Model &model, const std::string &type = "claude", const std::string &more = "") : Fixture("") {
+			File("key", "x-api-key: hunter2\n");
+			fs::permissions(folder + "/key", fs::perms(0600));
+			File("llm.conf", Paid(model, type, folder + "/key") + more);
+		}
+		bb::llm::Usage Used() const { return bb::llm::ReadUsage(folder + "/state", std::time(nullptr))["paid"]; }
+	};
+} // namespace
+
+TEST_CASE("Claude has an interface of its own") {
+	Model model(Commands({{"emote", "serious"}}));
+	PaidFixture f(model);
+	f.File("llm.local.conf", "[backend paid]\neffort = low\n");
+	CHECK(f.Run("do be serious").ok);
+	CHECK(f.Emote() == "serious");
+	CHECK(model.checks == 0);
+	CHECK(model.Header("x-api-key") == "hunter2");
+	CHECK(model.Header("anthropic-version") == "2026-10-21");
+	const Json sent = model.Last();
+	CHECK(sent["model"] == "big");
+	CHECK(sent["messages"].size() == 1);
+	CHECK(sent["output_config"]["effort"] == "low");
+	CHECK(sent["output_config"]["format"]["type"] == "json_schema");
+	CHECK(Contains(sent["system"], "robot BB"));
+	CHECK_FALSE(sent.contains("temperature"));
+	CHECK_FALSE(sent.contains("thinking"));
+	f.File("llm.local.conf", "[backend paid]\neffort = none\n");
+	CHECK(f.Run("do be serious").ok);
+	CHECK(model.Last()["thinking"]["type"] == "disabled");
+	CHECK_FALSE(model.Last()["output_config"].contains("effort"));
+}
+
+TEST_CASE("requests are logged with what they cost") {
+	Model model(Commands({{"emote", "serious"}}));
+	PaidFixture f(model);
+	CHECK(f.Run("do be serious").ok);
+	bb::llm::Usage used = f.Used();
+	CHECK(used.day.requests == 1);
+	CHECK(used.day.tokens_in == 1000);
+	CHECK(used.day.tokens_out == 200);
+	CHECK(used.day.cost == 2'000'000); // $0.002
+	CHECK(used.month.cost == used.day.cost);
+
+	model.stop_reason = "refusal"; // costs money too
+	CHECK(Contains(f.Error("do be serious"), "paid: it declined to answer (refusal)"));
+	CHECK(f.Used().day.cost == 4'000'000);
+
+	CHECK(f.Run("llm usage").ok);
+	CHECK(f.lines == Lines{"paid", "  today:      2 requests, 2000 tokens in, 400 out, $0.0040 of $0.25",
+	                       "  this month: 2 requests, 2000 tokens in, 400 out, $0.0040 of $10.00"});
+
+	// Neither the text nor the key is in the log, and only BB's user can read it.
+	for (const auto &file : fs::directory_iterator(f.folder + "/state")) {
+		std::ostringstream text;
+		text << std::ifstream(file.path()).rdbuf();
+		CHECK_FALSE(Contains(text.str(), "serious"));
+		CHECK_FALSE(Contains(text.str(), "hunter2"));
+		CHECK((fs::status(file).permissions() & fs::perms(0077)) == fs::perms::none);
+	}
+}
+
+TEST_CASE("nothing is sent over a limit") {
+	Model model(Commands({{"emote", "serious"}}));
+	SUBCASE("a day") {
+		PaidFixture f(model, "claude", "[limits]\nday = 0.012\n"); // $0.002 each, and room for the most one can cost
+		int sent = 0;
+		while (f.Run("do be serious").ok)
+			REQUIRE(++sent < 9);
+		CHECK(sent > 0);
+		CHECK(model.requests == sent);
+		CHECK(f.Used().day.cost <= 12'000'000);
+		CHECK(Contains(f.Error("do be serious"), "paid: its limit of $0.012 a day is reached"));
+	}
+	SUBCASE("a month") {
+		PaidFixture f(model, "claude", "[limits]\nmonth = 0.001\n");
+		CHECK(Contains(f.Error("do be serious"), "its limit of $0.001 a month is reached"));
+		CHECK(model.requests == 0);
+	}
+	SUBCASE("a minute") {
+		PaidFixture f(model, "claude", "[limits]\nminute = 1\n");
+		CHECK(f.Run("do be serious").ok);
+		CHECK(Contains(f.Error("do be serious"), "its limit of 1 requests a minute is reached"));
+		CHECK(model.requests == 1);
+	}
+	SUBCASE("the log cannot be written") {
+		PaidFixture f(model);
+		f.File("state", ""); // a file where the folder should be
+		CHECK(Contains(f.Error("do be serious"), "cannot use the usage log"));
+		CHECK(model.requests == 0);
+	}
+}
+
+TEST_CASE("a request with an unknown cost counts in full, one that was refused does not") {
+	Model model(Commands({{"emote", "serious"}}));
+	SUBCASE("no answer in time") {
+		model.wait = true;
+		PaidFixture f(model, "openai");
+		f.File("llm.local.conf", "[backend paid]\ntimeout = 1\n");
+		CHECK(Contains(f.Error("do x"), "no answer in time"));
+		CHECK(f.Used().day.cost > 5'000'000);
+	}
+	SUBCASE("refused") {
+		model.Answer("", 401);
+		PaidFixture f(model, "openai");
+		CHECK(Contains(f.Error("do x"), "HTTP status 401"));
+		CHECK(f.Used().day.requests == 1);
+		CHECK(f.Used().day.cost == 0);
+	}
+	SUBCASE("no key") {
+		PaidFixture f(model);
+		fs::remove(f.folder + "/key");
+		CHECK(Contains(f.Error("do x"), "cannot read the key file"));
+		CHECK(f.Used().day.cost == 0);
+		CHECK(model.requests == 0);
+	}
+}
+
+TEST_CASE("a paid backend steps in when the model on the PC does not answer") {
+	Model model(Commands({{"emote", "serious"}}));
+	PaidFixture f(model);
+	f.File("llm.local.conf", Backend("pc", kOff) + "[route command]\nuse = pc, paid\n");
+	CHECK(f.Run("do be serious").ok);
+	CHECK(f.lines == Lines{"pc: not reachable; used paid", "> emote serious"});
+}
+
+TEST_CASE("the log counts by day, month and minute") {
+	char folder[] = "/tmp/bb-usage-XXXXXX";
+	REQUIRE(mkdtemp(folder));
+	std::tm noon{};
+	noon.tm_year = 126, noon.tm_mon = 11, noon.tm_mday = 15, noon.tm_hour = 12, noon.tm_isdst = -1;
+	const std::time_t now = std::mktime(&noon);
+	const auto book = [&](std::time_t time) { bb::llm::Booking(folder, "a b", "m", 7, nullptr, time).Settle(3, 2, 5); };
+	book(now - 45 * 24 * 3600); // another file
+	book(now - 24 * 3600);
+	book(now - 100);
+	book(now - 10);
+	std::ofstream(std::string(folder) + "/llm-usage-2026-12.txt", std::ios::app) << "1797 a_b m sta"; // power was lost here
+	book(now);
+	const auto used = bb::llm::ReadUsage(folder, now);
+	REQUIRE(used.size() == 1);
+	CHECK(used.at("a_b").month.requests == 4);
+	CHECK(used.at("a_b").month.cost == 20);
+	CHECK(used.at("a_b").day.requests == 3);
+	CHECK(used.at("a_b").day.tokens_in == 9);
+	CHECK(used.at("a_b").minute == 2);
+	fs::remove_all(folder);
+	CHECK(bb::llm::ReadUsage(folder, now).empty());
+	CHECK(bb::llm::Price{0.10, 0.50}.Cost(1000, 200) == 200'000); // $0.0002
+}
+
+TEST_CASE("mistakes in the settings of paid backends are named") {
+	const auto error = [](const std::string &settings) {
+		Fixture f(Backend("a", "https://host/v1", settings) + "[route command]\nuse = a\n" + kLevels);
+		return f.Error("do x");
+	};
+	CHECK(Contains(error(""), "needs a price"));
+	CHECK(Contains(error("price = 1\n"), "price is two amounts"));
+	CHECK(Contains(error("price = 1 -5\n"), "price is two amounts"));
+	CHECK(Contains(error("price = 1 5\nkey_file = key\n"), "key_file starts with"));
+	CHECK(Contains(error("price = 1 5\ntype = other\n"), "type is openai or claude"));
+	CHECK(Contains(error("price = 1 5\n[limits]\nday = lots\n"), "expected an amount"));
+	CHECK(Contains(error("price = 1 5\nkey_file = /key\nurl = http://host/v1\n"), "unencrypted"));
+	CHECK(Contains(error("price = 1 5\n[commands]\nrun = llm usage\n"), "can never use 'llm usage'"));
 }

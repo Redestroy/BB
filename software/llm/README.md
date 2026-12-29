@@ -32,13 +32,36 @@ Before each request BB asks the server which models it has. That tells whether t
 
 So to keep graphics memory for something else, quit Ollama. While it runs, the next `do` loads the model again.
 
+## Paid services
+
+Claude, Gemini and OpenRouter are in [`llm.conf`](../config/llm.conf). By default `do` uses Claude Haiku when the local model does not answer. Each needs a key of its own; a Claude or Google subscription does not include one.
+
+1. Make a key on the provider's page, set a monthly limit there and turn automatic top-up off.
+2. Put it in the file that `key_file` names, as the user who runs BB. This keeps it out of the shell's history:
+
+```sh
+mkdir -p ~/.config/bb/llm && cd ~/.config/bb/llm
+(umask 077; cat > claude.key)        # type the line, then Enter and Ctrl-D
+```
+
+| File | Line |
+| --- | --- |
+| `claude.key` | `x-api-key: KEY` |
+| `gemini.key`, `openrouter.key` | `Authorization: Bearer KEY` |
+
+Without its key file, a backend is passed over. To use one for `do`, name it in `[route command]`.
+
+- **Limits:** $0.25 a day, $10 a month and 10 requests a minute, for each paid backend. Before a request BB adds the most it can cost to what was used. If that goes over a limit, BB does not send it and goes to the next backend.
+- **Usage:** `bb run llm usage` shows today and this month. BB logs the time, backend, model, tokens and cost of each request in `~/.local/state/bb`, one file for each month, but never the text.
+- **Estimates:** BB counts with the prices in `llm.conf`. The provider's page has the exact costs, and its limit is the second stop. If the log cannot be written, BB sends nothing to a paid backend.
+
 ## What a model gets to know
 
 The text, the commands it may use, and the names of faces, audio files, task files, programs and APIs. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
 
 ## Code
 
-`bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
+`bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. [`Usage.h`](src/Usage.h) is the log and the limits. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
 [`trial/`](trial/) has 75 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 57 of the 60 English ones right, in 0.6 seconds each, and 13 of the 15 Latvian ones.
 

@@ -6,9 +6,13 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
+#include <iomanip>
+#include <locale>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <unistd.h>
 
@@ -129,10 +133,19 @@ namespace bb {
 				add("private", "play", "SPEAKER", speakers);
 			for (const std::string &name : config.command_route) {
 				const LlmBackend &backend = config.backends.at(name);
-				request += "backend\t" + Field(name) + "\t" + Field(backend.url) + "\t" + Field(backend.model) + "\t" +
-				           Field(backend.effort) + "\t" + std::to_string(backend.timeout) + "\t" +
-				           (backend.is_private ? "private" : "cloud") + "\n";
+				const llm::Price price = backend.price.value_or(llm::Price{});
+				std::ostringstream line;
+				line.imbue(std::locale::classic());
+				line << "backend\t" << Field(name) << "\t" << (backend.claude ? "claude" : "openai") << "\t" << Field(backend.url)
+				     << "\t" << Field(backend.model) << "\t" << Field(backend.effort) << "\t" << backend.timeout << "\t"
+				     << (backend.is_private ? "private" : "cloud") << "\t" << Field(backend.key_file) << "\t" << price.in << "\t"
+				     << price.out << "\n";
+				request += line.str();
 			}
+			std::ostringstream limits;
+			limits.imbue(std::locale::classic());
+			limits << "limits\t" << config.limits.day << "\t" << config.limits.month << "\t" << config.limits.minute << "\n";
+			request += limits.str();
 			return request;
 		}
 
@@ -215,6 +228,10 @@ namespace bb {
 						                                      : "bb-llm failed: " + (other_.empty() ? ended->message : other_));
 				}
 				if (!series_) {
+					if (!failed_.empty()) {
+						print(failed_ + "; used " + used_);
+						failed_.clear();
+					}
 					if (const std::optional<Result> result = Decide(print))
 						return result;
 				}
@@ -230,7 +247,9 @@ namespace bb {
 					kind_ = fields[1];
 				else if (fields[0] == "run" && fields.size() == 2)
 					lines_.push_back(fields[1]);
-				else if (fields[0] != "used" && other_.empty())
+				else if (fields[0] == "used" && fields.size() == 5)
+					used_ = fields[1];
+				else if (other_.empty())
 					other_ = line;
 			}
 
@@ -268,7 +287,7 @@ namespace bb {
 			const bool network_;
 			std::unique_ptr<Job> helper_;
 			std::unique_ptr<Series> series_;
-			std::string kind_, failed_, other_;
+			std::string kind_, used_, failed_, other_;
 			std::vector<std::string> lines_;
 		};
 
@@ -281,9 +300,45 @@ namespace bb {
 				agent.Commands().Add(command);
 				agent.Commands().Add({"yes", "", "runs what the last 'do' asked permission for",
 				                      [this, &agent](const Call &call) { return Yes(agent, call); }});
+				agent.Commands().Add({"llm usage", "", "shows what the language models were used for today and this month",
+				                      [&agent](const Call &call) { return ShowUsage(agent, call); }, true});
 			}
 
 		  private:
+			static std::string Dollars(double amount, int digits) {
+				std::ostringstream text;
+				text.imbue(std::locale::classic());
+				text << "$" << std::fixed << std::setprecision(digits) << amount;
+				return text.str();
+			}
+
+			static Outcome ShowUsage(Agent &agent, const Call &call) {
+				if (!call.args.empty())
+					return Result::Error("usage: llm usage");
+				const LlmConfig config = ReadLlmConfig(agent);
+				std::map<std::string, llm::Usage> usage = llm::ReadUsage(llm::UsageFolder(), std::time(nullptr));
+				for (const auto &entry : config.backends)
+					usage[entry.first]; // also those not used yet
+				for (const auto &[name, used] : usage) {
+					const auto backend = config.backends.find(name);
+					const llm::Price price =
+					    backend == config.backends.end() ? llm::Price{} : backend->second.price.value_or(llm::Price{});
+					const bool paid = price.in > 0 || price.out > 0 || used.month.cost > 0;
+					call.print(name + (paid ? "" : "  (free)"));
+					const auto line = [&](const char *when, const llm::Amount &amount, double limit) {
+						std::string text = std::string("  ") + when + std::to_string(amount.requests) + " requests, " +
+						                   std::to_string(amount.tokens_in) + " tokens in, " + std::to_string(amount.tokens_out) +
+						                   " out";
+						if (paid)
+							text += ", " + Dollars(amount.cost / 1e9, 4) + " of " + Dollars(limit, 2);
+						call.print(text);
+					};
+					line("today:      ", used.day, config.limits.day);
+					line("this month: ", used.month, config.limits.month);
+				}
+				return Result::Ok("costs are estimates; the provider's page has the exact ones");
+			}
+
 			Outcome Do(Agent &agent, const Call &call) {
 				std::string text;
 				for (const std::string &word : call.args)

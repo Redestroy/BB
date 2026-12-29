@@ -67,6 +67,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
 | [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
+| [`KeyFile.h`](client/include/bb/KeyFile.h) | Reading a file with a service's key |
 | [`Protocol.h`](client/include/bb/Protocol.h) | The text that goes over the socket |
 
 ### The device tree
@@ -123,7 +124,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
-| Plain words: `do`, `yes` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
+| Plain words: `do`, `yes`, `llm usage` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

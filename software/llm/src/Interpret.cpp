@@ -1,10 +1,13 @@
 #include "Interpret.h"
 
 #include <algorithm>
+#include <ctime>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <ostream>
 #include <stdexcept>
 
+#include "Http.h"
 #include "bb/Text.h"
 
 namespace bb::llm {
@@ -135,10 +138,50 @@ namespace bb::llm {
 		}
 	}
 
+	namespace {
+		// The answer, with the request in the usage log. A paid one is only sent when the limits leave room for the most it
+		// can cost.
+		Answer AskAndLog(const Request &request, const BackendInfo &backend) {
+			if (backend.is_private)
+				CheckReachable(backend);
+			const Prompt prompt = MakePrompt(request, backend.is_private);
+			std::optional<Booking> booking;
+			try {
+				booking.emplace(UsageFolder(), backend.name, backend.model,
+				                backend.price.Cost(MostTokensIn(prompt), prompt.max_tokens),
+				                backend.Paid() ? &request.limits : nullptr, std::time(nullptr));
+			} catch (const std::exception &) {
+				if (backend.Paid())
+					throw;
+			}
+			const auto settle = [&](const Answer &answer) {
+				try {
+					if (booking)
+						booking->Settle(answer.tokens_in, answer.tokens_out,
+						                backend.price.Cost(answer.tokens_in, answer.tokens_out));
+				} catch (const std::exception &) {
+					// It stays booked in full.
+				}
+			};
+			Answer answer;
+			try {
+				answer = Ask(backend, prompt);
+			} catch (const NotSent &) {
+				settle({});
+				throw;
+			}
+			if (!backend.Paid() || answer.tokens_in > 0)
+				settle(answer);
+			if (!answer.problem.empty())
+				throw std::runtime_error(answer.problem);
+			return answer;
+		}
+	} // namespace
+
 	bool Interpret(const Request &request, std::ostream &out) {
 		for (const BackendInfo &backend : request.backends) {
 			try {
-				const Answer answer = Ask(backend, MakePrompt(request, backend.is_private));
+				const Answer answer = AskAndLog(request, backend);
 				const std::string lines = ReadAnswer(request, answer.text);
 				out << "used\t" << Field(backend.name) << "\t" << Field(backend.model) << "\t" << answer.tokens_in << "\t"
 				    << answer.tokens_out << "\n"
