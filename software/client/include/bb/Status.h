@@ -6,8 +6,11 @@
 //   task          the task module (software/agent/tasks)
 //   message       commands that show text
 //   task_output   the BB commands in tasks (agent/src/TaskCommands.cpp)
+//   activity      the command runner (agent/src/CommandRunner.cpp)
+//   metrics, face the face module (agent/face)
 //   the rest      the agent itself
 // Displays read it with Client::GetStatus, or the command `status raw`.
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -48,6 +51,20 @@ namespace bb {
 		std::string message;
 	};
 
+	// The command that was started last, queries included. `count` goes up with every one, so that a display also notices
+	// the same command twice, and one that has already ended.
+	struct ActivityStatus {
+		int count = 0;
+		std::string line;
+	};
+
+	// How the machine itself is doing. A value that cannot be measured is empty.
+	struct MetricsStatus {
+		std::optional<int> temperature; // of the processor, in degrees Celsius
+		std::optional<int> memory;      // available, in percent
+		std::optional<int> battery;     // left, in percent; nothing measures it yet
+	};
+
 	struct Status {
 		std::string version;
 		double uptime = 0.0; // s
@@ -59,6 +76,9 @@ namespace bb {
 		TaskStatus task;
 		std::vector<std::string> task_output; // the last lines from the last command in a task that printed any
 		std::vector<DeviceStatus> devices;
+		ActivityStatus activity;
+		MetricsStatus metrics;
+		std::string face; // the expression that `emote` asked for, or empty: the one that matches the rest
 	};
 
 	const char *Name(AgentState state);

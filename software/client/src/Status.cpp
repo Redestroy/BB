@@ -23,6 +23,7 @@ namespace bb {
 				return *this;
 			}
 			Row &Add(int value) { return Add(std::to_string(value)); }
+			Row &Add(const std::optional<int> &value) { return Add(value ? std::to_string(*value) : std::string()); }
 			Row &Add(bool value) { return Add(std::string(value ? "1" : "0")); }
 			operator std::string() const { return text_; }
 
@@ -47,6 +48,10 @@ namespace bb {
 			const std::string &Key() const { return values_[0]; }
 			std::string Text() { return next_ < values_.size() ? values_[next_++] : std::string(); }
 			int Int() { return std::atoi(Text().c_str()); }
+			std::optional<int> Optional() {
+				const std::string text = Text();
+				return text.empty() ? std::nullopt : std::optional<int>(std::atoi(text.c_str()));
+			}
 			bool Bool(bool missing = false) { return next_ < values_.size() ? Text() == "1" : missing; }
 
 		  private:
@@ -122,6 +127,11 @@ namespace bb {
 			                    .Add(d.is_virtual)
 			                    .Add(d.available)
 			                    .Add(d.detail));
+		if (s.activity.count)
+			lines.push_back(Row("activity").Add(s.activity.count).Add(s.activity.line));
+		lines.push_back(Row("metrics").Add(s.metrics.temperature).Add(s.metrics.memory).Add(s.metrics.battery));
+		if (!s.face.empty())
+			lines.push_back(Row("face").Add(s.face));
 		return lines;
 	}
 
@@ -170,6 +180,15 @@ namespace bb {
 				d.available = f.Bool(true);
 				d.detail = f.Text();
 				s.devices.push_back(std::move(d));
+			} else if (f.Key() == "activity") {
+				s.activity.count = f.Int();
+				s.activity.line = f.Text();
+			} else if (f.Key() == "metrics") {
+				s.metrics.temperature = f.Optional();
+				s.metrics.memory = f.Optional();
+				s.metrics.battery = f.Optional();
+			} else if (f.Key() == "face") {
+				s.face = f.Text();
 			}
 		}
 		return s;

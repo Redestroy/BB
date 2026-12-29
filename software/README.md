@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-`bb run help` lists the commands; the [task commands](agent/tasks/README.md) have a page of their own. The display program comes next.
+`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own.
 
 ## Build and run
 
@@ -12,20 +12,21 @@ You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the
 software/tools/build.sh          # builds into software/build and runs the tests
 software/build/bin/bb-agent      # the agent; keep it running
 software/build/bin/bb run help   # in another terminal, as the same user
+software/build/bin/bb-display    # the face, on a text console of the monitor
 ```
 
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
 - MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
-- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent` and `share/bb/`.
+- `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display` and `share/bb/`.
 
 ## Folders
 
 | Folder | Contents |
 | --- | --- |
-| [`agent/`](agent/) | The agent. `src/` is its core, `commands/` and `tasks/` hold modules |
+| [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/` and `face/` hold modules |
 | [`devices/`](devices/) | The module for the port scan and the MRS device tree |
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
-| [`display/`](display/) | The display program |
+| [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`config/`](config/) | What the agent reads when it runs |
 | [`tests/`](tests/) | Tests |
 | [`tools/`](tools/) | Build scripts |
@@ -116,7 +117,8 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...` | `agent/tasks/`, `tests/test_tasks.cpp` | `Status::task`, the tasks on `HeadNode::Controller` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
-| Display | `display/`, `tests/test_display.cpp` | Nothing: it is a client |
+| What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
+| Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |
 
 A test program gets one line in the `CMakeLists.txt` of the part it tests, for example `bb_add_test(test_tasks test_tasks.cpp bb_modules)`.
 

@@ -46,6 +46,11 @@ TEST_CASE("the status record survives writing and reading") {
 	s.task_output = {"a\tb", "c"};
 	s.devices = {{0, "bb", "head", false, false, true, ""}, {1, "cam", "camera", true, true, false, "USB 1-2"}};
 
+	s.activity = {7, "tree"};
+	s.metrics.temperature = -3;
+	s.metrics.memory = 0;
+	s.face = "whistle";
+
 	const bb::Status r = bb::ReadStatus(bb::WriteStatus(s));
 	CHECK(bb::WriteStatus(r) == bb::WriteStatus(s));
 	CHECK(r.version == s.version);
@@ -63,6 +68,12 @@ TEST_CASE("the status record survives writing and reading") {
 	CHECK(r.task.failed == 6);
 	CHECK(r.task.last_result == s.task.last_result);
 	CHECK(r.task_output == s.task_output);
+	CHECK(r.activity.count == 7);
+	CHECK(r.activity.line == "tree");
+	CHECK(r.metrics.temperature == -3);
+	CHECK(r.metrics.memory == 0);
+	CHECK_FALSE(r.metrics.battery.has_value());
+	CHECK(r.face == "whistle");
 	REQUIRE(r.devices.size() == 2);
 	CHECK(r.devices[1].name == "cam");
 	CHECK(r.devices[1].external);

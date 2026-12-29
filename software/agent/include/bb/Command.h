@@ -50,6 +50,7 @@ namespace bb {
 		std::function<Outcome(const Call &)> run;
 		bool query = false;    // only reads state: not reported as the last or a running command in Status
 		bool in_tasks = false; // a task may use it as a step (TaskCommands.h)
+		bool quiet = false;    // for programs that ask all the time: not even in Status::activity
 	};
 
 	class CommandRegistry {

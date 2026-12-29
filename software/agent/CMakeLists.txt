@@ -16,6 +16,7 @@ add_library(bb_modules STATIC src/Modules.cpp)
 target_link_libraries(bb_modules PUBLIC bb_agent_core PRIVATE bb_options)
 add_subdirectory(commands)
 add_subdirectory(tasks)
+add_subdirectory(face)
 
 add_executable(bb-agent src/main.cpp)
 target_link_libraries(bb-agent PRIVATE bb_options bb_modules)

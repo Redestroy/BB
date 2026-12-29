@@ -1,0 +1,44 @@
+#pragma once
+// The connections to the agent: one that keeps asking for the status, and one for every typed command that runs.
+// Nothing here waits, so that the face keeps moving.
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "bb/Client.h"
+
+namespace bb::display {
+	class AgentLink {
+	  public:
+		explicit AgentLink(std::string socket) : socket_(std::move(socket)) {}
+
+		std::function<void(const Status &status)> on_status;
+		std::function<void()> on_lost; // the agent cannot be reached; called with every try
+		std::function<void(int id, const std::string &line)> on_output;
+		std::function<void(int id, const Result &result)> on_result;
+
+		// Starts a command, and returns its number. What comes of it is told by Poll.
+		int Run(const std::string &line);
+		// Ends the command that was started last and still runs. False when there is none.
+		bool CancelLast();
+		void Poll(double now);
+
+	  private:
+		struct Running {
+			int id;
+			std::unique_ptr<Client> client;
+		};
+		void PollStatus(double now);
+
+		std::string socket_;
+		std::unique_ptr<Client> status_;
+		std::vector<std::string> lines_;
+		bool asked_ = false;
+		double next_ = 0;
+		std::vector<Running> running_;
+		std::vector<std::pair<int, Result>> ended_; // to tell in the next Poll
+		int last_id_ = 0;
+	};
+} // namespace bb::display

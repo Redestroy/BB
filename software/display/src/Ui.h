@@ -1,0 +1,80 @@
+#pragma once
+// What BB shows: the display mode with the face, and the command line mode. This decides what goes where, and draws it
+// on a PixelDisplay. It knows neither the agent's socket nor the screen.
+//
+// Display mode, from top to bottom: the face, or the device tree or the task in its place; the subtitles, which are BB's
+// text output; the line that is typed; the last typed command and what came of it.
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Face.h"
+#include "Input.h"
+#include "Mood.h"
+#include "Settings.h"
+#include "bb/Protocol.h"
+#include "bb/Status.h"
+#include "bb/display/PixelDisplay.h"
+
+namespace bb::display {
+	class Ui {
+	  public:
+		struct Action {
+			enum class Kind { NONE, RUN, CANCEL, QUIT } kind = Kind::NONE;
+			std::string line; // to RUN
+		};
+
+		Ui(const Settings &settings, Face face) : settings_(settings), face_(std::move(face)), mood_(settings_) {}
+		Ui(const Ui &) = delete;
+		Ui &operator=(const Ui &) = delete;
+
+		// A key, and what the program has to do about it.
+		Action Press(const Key &key, double now);
+		void SetKeyboard(bool connected) { keyboard_ = connected; }
+
+		void SetStatus(const Status &status, double now);
+		void SetLost() { connected_ = false; }
+		// What comes of the command from the last RUN. For older ones, `last` is false.
+		void Output(const std::string &line, bool last, double now);
+		void Ended(const std::string &command, const Result &result, bool last);
+
+		void Draw(PixelDisplay &display, double now);
+
+		bool CommandLine() const { return command_line_; }
+		View ShownView(double now) const;
+
+	  private:
+		struct Line {
+			std::string text;
+			bool dim = false;
+		};
+		void Print(const std::string &text);
+		void DrawFace(Image &image, const Rect &area, double now);
+		void DrawView(Image &image, const Rect &area, View view, double now) const;
+		void DrawSubtitles(Image &image, const Rect &area, double now) const;
+		void DrawCommandLine(Image &image, double now) const;
+		std::vector<Line> TreeLines() const;
+		std::vector<Line> TaskLines() const;
+
+		Settings settings_;
+		Face face_;
+		Mood mood_;
+		Status status_;
+		bool connected_ = false;
+		bool keyboard_ = false;
+		bool command_line_ = false;
+
+		View view_ = View::FACE;
+		double view_from_ = 0, view_until_ = 0;
+
+		double message_since_ = 0;        // the agent's text
+		std::vector<std::string> output_; // of the last typed command, shown before the agent's text
+		std::string typed_;               // that command
+		double output_since_ = 0;
+
+		Input input_;
+		std::string last_;                 // the last typed command with its result
+		std::vector<std::string> printed_; // in command line mode
+		int scrolled_ = 0;                 // lines back from the end
+	};
+} // namespace bb::display

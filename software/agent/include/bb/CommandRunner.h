@@ -14,7 +14,7 @@ namespace bb {
 	  public:
 		using Done = std::function<void(const Result &result)>;
 
-		// Reports into status.running and status.last_command.
+		// Reports into status.running, status.last_command and status.activity.
 		CommandRunner(const CommandRegistry &commands, Status &status) : commands_(commands), status_(status) {}
 
 		// Starts a command line and returns its id. `done` is called exactly once: before Run returns for a command
