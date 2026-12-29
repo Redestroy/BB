@@ -43,6 +43,7 @@ namespace bb {
 
 	HeadNode::HeadNode() {
 		MRS::Device::RegisterBaseDevices(devices_);
+		MRS::Task::RegisterUavFunctions(functions_);
 	}
 
 	bool HeadNode::Busy() const {
@@ -56,6 +57,12 @@ namespace bb {
 		// Not left to the next tick: by then a task with the same id can have begun.
 		robot_->blocks.actuators.Update(t);
 		return true;
+	}
+
+	void HeadNode::SetLibrary(MRS::Task::BehaviourLibrary library) {
+		library_ = std::move(library);
+		if (controller_)
+			controller_->Library() = library_;
 	}
 
 	void HeadNode::Rebuild(const std::string &definition) {
@@ -83,7 +90,7 @@ namespace bb {
 		auto robot = std::make_unique<MRS::Device::Robot>(MRS::Device::BuildRobot(definition, devices_, platform_));
 		MRS::Robot::ControllerConfig config;
 		config.robot = "bb";
-		controller_ = std::make_unique<MRS::Robot::RobotController>(*robot, MRS::Task::BehaviourLibrary(), functions_, config);
+		controller_ = std::make_unique<MRS::Robot::RobotController>(*robot, library_, functions_, config);
 		robot_ = std::move(robot);
 	}
 

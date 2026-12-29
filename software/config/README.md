@@ -11,6 +11,7 @@ The agent reads these files when it runs. It finds this folder through `--config
 | `display.local.conf` | Your own settings for the display, over those in `display.conf`. Git ignores it |
 | [`face.txt`](face.txt) | The pictures, animations and expressions of BB's face |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
+| [`behaviours/`](behaviours/) | Behaviour libraries, loaded at the start ([behaviours](../agent/tasks/README.md#behaviours)) |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
 
 This repository is public: no keys, addresses or serial numbers here.

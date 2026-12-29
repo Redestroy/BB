@@ -14,7 +14,7 @@ namespace bb {
 		class TaskModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
-				reader_ = std::make_unique<TaskReader>(agent.StepCommands());
+				reader_ = std::make_unique<TaskReader>(agent.StepCommands(), agent.Head().Functions());
 				runner_ = std::make_unique<TaskRunner>(agent);
 				CommandRegistry &commands = agent.Commands();
 				commands.Add({"task load", "FILE", "loads the MRS tasks in a file, in place of the ones before",

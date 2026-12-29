@@ -39,6 +39,8 @@ namespace bb {
 
 		// Why the command of the task that fails in this tick failed; else empty. For a task listener.
 		const std::string &Error() const { return error_; }
+		// The same, but kept until a task starts another command: a task fails a tick after the behaviour that failed it.
+		const std::string &LastError() const { return last_error_; }
 
 	  private:
 		class Node;
@@ -50,6 +52,6 @@ namespace bb {
 		// Kept as long as the agent runs, because tasks can be loaded again; the same text is kept once.
 		std::vector<Request> lines_;
 		std::map<std::pair<std::string, bool>, std::int64_t> numbers_;
-		std::string error_;
+		std::string error_, last_error_;
 	};
 } // namespace bb

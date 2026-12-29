@@ -14,7 +14,7 @@ bb key remove laptop        # stops working at once, and cancels what it is runn
 
 | Level | Allowed |
 | --- | --- |
-| `watch` | `status`, `tree`, `task list` and `help` |
+| `watch` | `status`, `tree`, `task list`, `behaviour list` and `help` |
 | `control` | Every command, and sending tasks and files |
 
 `bb-network` has to run. [`autostart/`](../autostart/README.md) starts it at power-on; by hand it is `bb-network`, as the same user as the agent. When it first opens the port it makes `~/.config/bb/network/bb.crt`. Copy that file to each device, for example with `scp`. With it the device can tell that it is talking to BB. The file is not secret.
@@ -89,11 +89,11 @@ python bb-sync.py FOLDER --to BB --watch    # keeps running, and sends each chan
 - **Room:** all files together can take 200 MB, and 300 MB of the SD card always stay free. The limits are in [`src/Assets.h`](src/Assets.h).
 - **While BB works:** a file is replaced in one step, when it has arrived completely. A sound that is playing goes on with the old file.
 - **Left out:** files and folders whose names start with a dot.
-- **Behaviour libraries** (`.mrsb`) can be sent, but BB does not load them yet.
+- **Behaviour libraries** (`.mrsb`) are used after `behaviour load`, or when the agent starts ([behaviours](../agent/tasks/README.md#behaviours)).
 
 ## What a device cannot do
 
-- **Files:** `play` and `task load` open only files in the [config folder](../config/README.md) and the assets folder, also when they are steps of a task that came over the network or is in the assets folder.
+- **Files:** `play` and `task load` open only files in the [config folder](../config/README.md) and the assets folder, also when they are steps of a task or behaviour that came over the network or is in the assets folder.
 - **Settings and programs:** files that a device sends go only into the assets folder, and BB runs none of them as a program.
 - **Programs and addresses:** `exec` and `api` run only what `commands.conf` lists. If a program there has `arguments = yes`, devices can choose its arguments too.
 - **From the internet:** only local IPv4 addresses are let in (10.x, 172.16 to 172.31, 192.168.x and 169.254.x). A VPN such as ZeroTier often uses these ranges as well, so its members can reach the port, but they still need a key. Do not forward the port on your router: some routers make visitors look like local devices.

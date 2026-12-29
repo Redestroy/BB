@@ -120,7 +120,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Part | Files | Writes |
 | --- | --- | --- |
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
-| Tasks: `task ...` | `agent/tasks/`, `tests/test_tasks.cpp` | `Status::task`, the tasks on `HeadNode::Controller` |
+| Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |

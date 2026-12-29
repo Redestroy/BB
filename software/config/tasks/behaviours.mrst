@@ -1,0 +1,9 @@
+# A task that starts with a behaviour. No device is needed.
+# Its start condition, "3 s have passed", is false at first, so BB runs the behaviour `wait` from behaviours/wait.mrsb.
+@: MRS 0.1/
+
+T: T_A demo.1 1 0 C_1 C_2 A_1..2/
+C_1: C_W 3/
+C_2: C_N/
+A_1: A_W 2/
+A_2: A_N/

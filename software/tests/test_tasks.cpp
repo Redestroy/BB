@@ -282,7 +282,7 @@ TEST_CASE("another selection algorithm can be added and chosen") {
 		std::unique_ptr<bb::TaskReader> reader;
 		std::unique_ptr<bb::TaskRunner> runner;
 		void Setup(bb::Agent &agent) override {
-			reader = std::make_unique<bb::TaskReader>(agent.StepCommands());
+			reader = std::make_unique<bb::TaskReader>(agent.StepCommands(), agent.Head().Functions());
 			auto selectors = bb::MakeTaskSelectors();
 			selectors.push_back(std::make_unique<Last>(&ready));
 			runner = std::make_unique<bb::TaskRunner>(agent, std::move(selectors));

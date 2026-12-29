@@ -33,7 +33,7 @@ namespace bb {
 		TaskState state = TaskState::STOPPED;
 		std::string set;               // the loaded task set, or empty
 		std::string selection;         // the task selection algorithm in use, or empty
-		std::vector<std::string> path; // the active task down to the active subtask, empty when none
+		std::vector<std::string> path; // the active task down to the active subtask or behaviour, empty when none
 		std::string action;            // what the active subtask is doing, for people to read
 		int step = 0;                  // that action's number in the subtask, from 1; 0 when none
 		int steps = 0;
