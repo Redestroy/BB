@@ -27,7 +27,9 @@ curl --cacert bb.crt -H "Authorization: Bearer KEY" --data-binary @demo.mrst htt
 curl --cacert bb.crt -H "Authorization: Bearer KEY" https://BB:8443/v1/status
 ```
 
-In place of `BB`, use the Jetson's IPv4 address, its name, or its name with `.local`. A new address from the router needs no new `bb.crt`.
+In place of `BB`, use the Jetson's IPv4 address. A new address from the router needs no new `bb.crt`. Its name works too if your network knows it. The name with `.local` needs the service `avahi-daemon` on the Jetson.
+
+**On Windows**, add `--ssl-no-revoke` to `curl`. Without it, curl stops with "the revocation status is unknown", because it looks for a list of withdrawn certificates, and BB has none. The certificate is still checked. In the Command Prompt, use `"` in place of `'` and write `\"` for a quote inside the command: `--data-binary "show \"Hello from the PC\""`.
 
 | Request | Body | What it does |
 | --- | --- | --- |
@@ -51,7 +53,7 @@ Every answer is JSON. For commands and tasks:
 
 | HTTP status | Meaning |
 | --- | --- |
-| 200 | BB ran the command. `ok` says whether it worked |
+| 200 | BB took the command. `ok` says whether it worked, so programs have to check it |
 | 400, 404, 405, 409, 413, 415 | Not a request that BB understands, or too long |
 | 401 | No valid key |
 | 403 | The key may only watch |
@@ -92,7 +94,7 @@ python bb-sync.py FOLDER --to BB --watch    # keeps running, and sends each chan
 - **Files:** `play` and `task load` open only files in the [config folder](../config/README.md) and the assets folder, also when they are steps of a task that came over the network or is in the assets folder.
 - **Settings and programs:** files that a device sends go only into the assets folder, and BB runs none of them as a program.
 - **Programs and addresses:** `exec` and `api` run only what `commands.conf` lists. If a program there has `arguments = yes`, devices can choose its arguments too.
-- **From the internet:** only local IPv4 addresses are let in (10.x, 172.16 to 172.31, 192.168.x and 169.254.x). Do not forward the port on your router: some routers make visitors look like local devices.
+- **From the internet:** only local IPv4 addresses are let in (10.x, 172.16 to 172.31, 192.168.x and 169.254.x). A VPN such as ZeroTier often uses these ranges as well, so its members can reach the port, but they still need a key. Do not forward the port on your router: some routers make visitors look like local devices.
 
 A request that takes longer than 20 seconds to arrive is cut off; a file can take 10 minutes. The log names the key and the command, but never shows the key: `journalctl -u bb-network`.
 
