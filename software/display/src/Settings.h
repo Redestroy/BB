@@ -11,14 +11,15 @@ namespace bb::display {
 
 	struct Settings {
 		std::string screen = "framebuffer /dev/fb0";
-		DisplayOptions display{{400, 240}};
-		Color color = kWhite;
-		double command_time = 3, view_time = 15, page_time = 4; // s
-		int cold = 15, hot = 70;                                // degrees Celsius
-		std::array<int, 3> memory{40, 25, 10};                  // percent
-		int battery = 20;                                       // percent
-		std::map<std::string, std::string> faces;               // command name -> expression
-		std::map<std::string, View> views;                      // command name -> view
+		DisplayOptions display{{800, 480}};
+		Color color = kWhite; // of the face
+		Color text = kWhite, outline = kBlack, console = kBlack;
+		double command_time = 3, page_time = 4;   // s
+		int cold = 15, hot = 70;                  // degrees Celsius
+		std::array<int, 3> memory{40, 25, 10};    // percent
+		int battery = 20;                         // percent
+		std::map<std::string, std::string> faces; // command name -> expression
+		std::map<std::string, View> views;        // command name -> view
 
 		// Takes the settings in a text over those already here. Throws std::runtime_error with `name` and the line.
 		void Read(const std::string &text, const std::string &name);

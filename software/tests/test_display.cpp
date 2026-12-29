@@ -88,6 +88,32 @@ TEST_CASE("a region is copied, enlarged and mirrored, without its clear pixels")
 	CHECK(to.Pixel(2, 0) == kWhite);
 }
 
+TEST_CASE("shapes have the size they should, without in-between colours") {
+	const auto count = [](const Image &image) {
+		int red = 0;
+		for (int y = 0; y < image.Height(); ++y)
+			for (int x = 0; x < image.Width(); ++x) {
+				CHECK((image.Pixel(x, y) == kRed || image.Pixel(x, y) == kClear));
+				red += image.Pixel(x, y) == kRed;
+			}
+		return red;
+	};
+	Image image(60, 40);
+	image.FillEllipse({30, 20}, 20, 10, kRed);
+	CHECK(count(image) == doctest::Approx(628).epsilon(0.02)); // pi * 20 * 10
+	CHECK(image.Pixel(10, 20) == kRed);
+	CHECK(image.Pixel(9, 20) == kClear);
+	image = Image(60, 40);
+	image.FillPolygon({{0, 0}, {10, 0}, {10, 10}, {0, 10}}, kRed);
+	CHECK(count(image) == 100);
+	image.Fill(kClear);
+	image.DrawStroke({{10, 10}, {30, 10}}, 4, kRed);
+	CHECK(count(image) == doctest::Approx(92.6).epsilon(0.06));
+	image.FillEllipse({-100, 900}, 50, 50, kRed); // outside
+	image.FillPolygon({{-50, -50}, {200, -50}, {200, 200}, {-50, 200}}, kRed);
+	CHECK(count(image) == 60 * 40);
+}
+
 TEST_CASE("text is UTF-8, also in Latvian") {
 	const std::string text = "burk\xC4\x81 \xE2\x82\xAC \xF0\x9F\x99\x82";
 	CHECK(Characters(text).size() == 9);
@@ -95,9 +121,17 @@ TEST_CASE("text is UTF-8, also in Latvian") {
 	CHECK(Characters("\xC4") == std::vector<char32_t>{'?'});
 	CHECK(Font::Large().Rows(0x101) != Font::Large().Rows('?'));
 	CHECK(Font::Small().Rows(0x1F642) == Font::Small().Rows('?'));
-	Image image(20, 13);
-	CHECK(image.DrawText({0, 0}, "ab", Font::Large(), kRed) == 16);
-	CHECK(Lit(image, 0, 13) > 10);
+	Image image(40, 32);
+	CHECK(image.DrawText({2, 2}, "ab", Font::Large(), kRed) == 30);
+	const int plain = Lit(image, 0, 32);
+	CHECK(plain > 50);
+	image.DrawText({2, 2}, "ab", Font::Large(), kRed, kBlue, 1);
+	CHECK(Lit(image, 0, 32) > plain); // the outline goes around the letters, not over them
+	int red = 0;
+	for (int y = 0; y < 32; ++y)
+		for (int x = 0; x < 40; ++x)
+			red += image.Pixel(x, y) == kRed;
+	CHECK(red == plain);
 }
 
 TEST_CASE("long lines break between words") {
@@ -182,29 +216,40 @@ TEST_CASE("the settings and the face in config fit together") {
 
 	settings.Read("turn = 90\n", "x");
 	CHECK(settings.display.turn == 90);
-	for (const char *bad : {"turn = 45", "turn", "color = red", "size = 1", "frame = 3", "view x = y", "memory = 1 2", "hot ="})
+	for (const char *bad :
+	     {"turn = 45", "turn", "color = red", "size = 1", "text = 7", "frame = 3", "view x = y", "memory = 1 2", "hot ="})
 		CHECK_THROWS_AS(settings.Read(bad, "x"), std::runtime_error);
 }
 
 TEST_CASE("faces are made of parts with animations") {
-	const std::string text = "# it's a comment\nsize 4 1\npart a 0 0\npart b 2 0\n\nframe on\n#.\n\nframe off\n-+\n\n"
+	const std::string text = "# it's a comment\nsize 8 4\npart a 0 0 4\npart b 4 0 4\n\nframe on\nbox face 0 0 2 4\n\n"
+	                         "frame off\nbox back 0 0 2 4\nbox #112233 2 0 2 4\n\n"
 	                         "animation wink\non 1000\noff 500\n\nanimation once\non 1000\noff 0\n\n"
 	                         "expression idle\na wink\nb on mirrored\n\nexpression x\na once\n\nexpression y\nb none\n";
 	Face face(text, kWhite, kBlack);
 	CHECK(face.Expressions() == Names{"idle", "x", "y"});
+	// Twice the size, in the middle of an area that is too wide.
+	const auto pixel = [&](double now, int x) {
+		Image image(20, 8);
+		face.Draw(image, {0, 0, 20, 8}, now);
+		CHECK(image.Pixel(1, 0) == kClear);
+		return image.Pixel(2 + 2 * x, 7);
+	};
 	face.Wear({"idle"}, 10);
-	CHECK(face.Draw(10.5).Pixel(0, 0) == kWhite);
-	CHECK(face.Draw(10.5).Pixel(1, 0) == kClear);
-	CHECK(face.Draw(10.5).Pixel(3, 0) == kWhite);
-	CHECK(face.Draw(11.2).Pixel(0, 0) == kBlack);
-	CHECK(face.Draw(11.2).Pixel(1, 0) == 0xFF7F7F7F);
-	CHECK(face.Draw(11.7).Pixel(0, 0) == kWhite);
+	CHECK(pixel(10.5, 1) == kWhite);
+	CHECK(pixel(10.5, 2) == kClear);
+	CHECK(pixel(10.5, 5) == kClear);
+	CHECK(pixel(10.5, 6) == kWhite); // mirrored
+	CHECK(pixel(11.2, 1) == kBlack);
+	CHECK(pixel(11.2, 2) == 0xFF112233);
+	CHECK(pixel(11.7, 1) == kWhite);
 	face.Wear({"idle", "x", "y", "unknown"}, 20);
-	CHECK(face.Draw(99).Pixel(0, 0) == kBlack);
-	CHECK(face.Draw(99).Pixel(3, 0) == kClear);
+	CHECK(pixel(99, 1) == kBlack);
+	CHECK(pixel(99, 6) == kClear);
 
 	for (const std::string bad : {"", "size 4 1", "size 4 1\nframe f", "frame f\nx\n", "animation a\nf 10\n", "jump",
-	                              "size 4 1\nexpression idle\nnose f\n"})
+	                              "size 4 1\nexpression idle\nnose f\n", "frame f\nbox red 0 0 1 1\n",
+	                              "frame f\nline face 3 1 1 2\n", "frame f\nellipse face 1 1 nan 1\n"})
 		CHECK_THROWS_AS(Face(bad, kWhite, kBlack), std::runtime_error);
 }
 
@@ -327,16 +372,25 @@ namespace {
 			ui = std::make_unique<Ui>(settings, Face(Config("face.txt"), settings.color, settings.display.background));
 			ui->SetStatus(status, 0);
 		}
-		Ui::Action Type(const std::string &line, double now) {
+		Ui::Action Type(const std::string &line) {
 			for (const char c : line)
-				ui->Press(Text(std::string(1, c)), now);
-			return ui->Press({Key::Kind::ENTER, {}}, now);
+				ui->Press(Text(std::string(1, c)));
+			return ui->Press({Key::Kind::ENTER, {}});
 		}
-		// Lit pixels in the face, the subtitles, the typed line and the last command.
+		// Coloured pixels in the face or view, the subtitles, the typed line and the last command.
 		std::vector<int> Areas(double now) {
 			ui->Draw(*display, now);
-			const Image &picture = display->Layer(0), &text = display->Layer(1);
-			return {Lit(picture, 0, 174) + Lit(text, 0, 174), Lit(text, 174, 206), Lit(text, 208, 222), Lit(text, 223, 238)};
+			const auto count = [&](int top, int bottom) {
+				int pixels = 0;
+				for (int y = top; y < bottom; ++y)
+					for (int x = 0; x < 800; ++x)
+						for (const int layer : {0, 1}) {
+							const Color c = display->Layer(layer).Pixel(x, y);
+							pixels += c != kClear && c != settings.console && c != settings.display.background;
+						}
+				return pixels;
+			};
+			return {count(0, 350), count(350, 420), count(424, 446), count(448, 480)};
 		}
 	};
 } // namespace
@@ -356,7 +410,7 @@ TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
 	f.ui->SetStatus(f.status, 1);
 	CHECK(f.Areas(1)[1] > 0);
 
-	const auto action = f.Type("help", 2);
+	const auto action = f.Type("help");
 	CHECK(action.kind == Ui::Action::Kind::RUN);
 	CHECK(action.line == "help");
 	f.ui->Ended("help", bb::Result::Ok(), true);
@@ -372,8 +426,8 @@ TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
 
 	f.ui->SetLost();
 	CHECK(f.Areas(8)[1] > hello);
-	CHECK(f.ui->Press({Key::Kind::CANCEL, {}}, 9).kind == Ui::Action::Kind::CANCEL);
-	CHECK(f.ui->Press({Key::Kind::QUIT, {}}, 9).kind == Ui::Action::Kind::QUIT);
+	CHECK(f.ui->Press({Key::Kind::CANCEL, {}}).kind == Ui::Action::Kind::CANCEL);
+	CHECK(f.ui->Press({Key::Kind::QUIT, {}}).kind == Ui::Action::Kind::QUIT);
 }
 
 TEST_CASE("tree and task views take the place of the face for a while") {
@@ -385,31 +439,47 @@ TEST_CASE("tree and task views take the place of the face for a while") {
 	CHECK(f.ui->ShownView(12) == View::TREE);
 	const int tree = f.Areas(12)[0];
 	CHECK(tree > 0);
-	CHECK(tree < 3000);
-	CHECK(f.ui->ShownView(27) == View::FACE);
+	CHECK(tree < f.Areas(10.5)[0]);
+	CHECK(f.ui->ShownView(9999) == View::TREE); // until it is left
 
 	f.status.activity = {2, "task list"};
 	f.ui->SetStatus(f.status, 30);
 	CHECK(f.ui->ShownView(31) == View::TASK);
 	CHECK(f.Areas(31)[0] > 0);
-	f.ui->Press(Text("a"), 32);
+	f.ui->Press(Text("a"));
+	CHECK(f.ui->ShownView(32) == View::TASK);
+	f.ui->Press({Key::Kind::ESCAPE, {}});
 	CHECK(f.ui->ShownView(32) == View::FACE);
+
+	f.status.activity = {3, "tree"};
+	f.ui->SetStatus(f.status, 40);
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
+	CHECK(f.ui->ShownView(42) == View::FACE);
+
+	f.status.activity = {4, "tree"};
+	f.ui->SetStatus(f.status, 50);
+	f.status.activity = {5, "show hello"};
+	f.ui->SetStatus(f.status, 52);
+	CHECK(f.ui->ShownView(53) == View::TREE);
+	f.status.activity = {6, "emote hot"};
+	f.ui->SetStatus(f.status, 54);
+	CHECK(f.ui->ShownView(56) == View::FACE);
 }
 
 TEST_CASE("cli opens the command line and exit gives the face back") {
 	UiFixture f;
-	CHECK(f.Type("exit", 1).kind == Ui::Action::Kind::NONE);
-	CHECK(f.Type("cli", 1).kind == Ui::Action::Kind::NONE);
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
+	CHECK(f.Type("cli").kind == Ui::Action::Kind::NONE);
 	CHECK(f.ui->CommandLine());
-	CHECK(f.Type(" task list ", 2).line == "task list");
+	CHECK(f.Type(" task list ").line == "task list");
 	const int before = f.Areas(2)[0];
 	f.ui->Output("op.1 succeeded", true, 2);
 	f.ui->Ended("task list", bb::Result::Error("broken"), true);
 	CHECK(f.Areas(2)[0] > before);
 	for (int i = 0; i < 2000; ++i)
 		f.ui->Output("line " + std::to_string(i), true, 3);
-	f.ui->Press({Key::Kind::PAGE_UP, {}}, 3);
+	f.ui->Press({Key::Kind::PAGE_UP, {}});
 	f.Areas(3);
-	CHECK(f.Type("exit", 4).kind == Ui::Action::Kind::NONE);
+	CHECK(f.Type("exit").kind == Ui::Action::Kind::NONE);
 	CHECK_FALSE(f.ui->CommandLine());
 }

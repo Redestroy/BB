@@ -3,494 +3,281 @@
 #
 # A block starts with its kind and name, and ends at an empty line.
 #
-#   size WIDTH HEIGHT      of the face, in face pixels
-#   part NAME X Y          a place on the face, with the top left corner of its pictures. Later parts cover earlier ones
-#   frame NAME             a picture: # light, + dim, - black, . see-through
-#   animation NAME         lines of FRAME MILLISECONDS, repeated for ever. 0 milliseconds: stays
-#   expression NAME        lines of PART ANIMATION [mirrored]. A frame can stand in for an animation; `none` empties a part.
-#                          A part that is not named stays as the expression below it has it
+#   size WIDTH HEIGHT       of the face. Every number here is in these units; the face is resized to the screen
+#   part NAME X Y WIDTH     a place on the face. Later parts cover earlier ones. The width is for `mirrored`
+#   frame NAME              a picture: one shape per line, each over the ones before
+#   animation NAME          lines of FRAME MILLISECONDS, repeated for ever. 0 milliseconds: stays
+#   expression NAME         lines of PART ANIMATION [mirrored]. A frame can stand in for an animation; `none` empties a
+#                           part. A part that is not named stays as the expression below it has it
 #
-# Several expressions apply at once: `idle` always, on top of it those for BB's state, then the one for a command.
+# Shapes, where COLOR is `face`, `back` (the background) or such as #FFFFFF:
+#
+#   ellipse COLOR X Y RADIUS_X RADIUS_Y
+#   box COLOR X Y WIDTH HEIGHT
+#   polygon COLOR X Y X Y X Y ...
+#   line COLOR THICKNESS X Y X Y ...
+#   curve COLOR THICKNESS X Y BEND_X BEND_Y X Y
+#
+# Several expressions apply at once and blend: `idle` always, on top of it those for BB's state, and on top of all the
+# one for a command. The lids are parts of their own, so tired eyes can still scan.
 
-size 70 34
-part stress 8 0
-part left 9 7
-part right 45 7
-part mouth 23 25
-part note 50 23
-part sweat 60 5
-part vein 31 2
+size 700 350
+part left 100 65 160
+part right 440 65 160
+part left.lid 100 65 160
+part right.lid 440 65 160
+part left.brow 100 0 160
+part right.brow 440 0 160
+part mouth 230 250 240
+part note 500 235 80
+part sweat 590 30 60
+part vein 315 20 70
+
+# ---- Eyes
 
 frame eye.open
-...##########...
-..############..
-.##############.
-################
-################
-######....######
-#####.##...#####
-#####......#####
-#####......#####
-#####......#####
-######....######
-################
-################
-.##############.
-..############..
-...##########...
+ellipse face 80 80 70 78
+ellipse back 80 82 32 38
+ellipse face 68 66 11 12
 
-frame eye.left
-...##########...
-..############..
-.##############.
-################
-################
-###....#########
-##.##...########
-##......########
-##......########
-##......########
-###....#########
-################
-################
-.##############.
-..############..
-...##########...
+frame eye.left1
+ellipse face 80 80 70 78
+ellipse back 65 82 32 38
+ellipse face 53 66 11 12
 
-frame eye.right
-...##########...
-..############..
-.##############.
-################
-################
-#########....###
-########.##...##
-########......##
-########......##
-########......##
-#########....###
-################
-################
-.##############.
-..############..
-...##########...
+frame eye.left2
+ellipse face 80 80 70 78
+ellipse back 50 82 30 38
+ellipse face 38 66 11 12
 
-frame eye.half
-................
-................
-................
-................
-................
-................
-################
-################
-#####......#####
-#####......#####
-#####......#####
-######....######
-################
-.##############.
-..############..
-...##########...
+frame eye.right1
+ellipse face 80 80 70 78
+ellipse back 95 82 32 38
+ellipse face 83 66 11 12
 
-frame eye.low
-................
-................
-................
-................
-................
-................
-................
-................
-................
-################
-################
-#####......#####
-#####......#####
-.#####....#####.
-..############..
-...##########...
-
-frame eye.shut
-................
-................
-................
-................
-................
-................
-................
-................
-................
-................
-................
-.##############.
-..############..
-................
-................
-................
-
-frame eye.serious
-................
-................
-................
-###.............
-######..........
-#########.......
-############....
-#####....######.
-#####......#####
-#####......#####
-#####......#####
-######....######
-################
-.##############.
-..############..
-...##########...
-
-frame eye.tired
-................
-................
-................
-................
-................
-................
-...............#
-..........######
-.....###########
-##########.#####
-#####......#####
-#####......#####
-#####......#####
-.#####....#####.
-..############..
-...##########...
+frame eye.right2
+ellipse face 80 80 70 78
+ellipse back 110 82 30 38
+ellipse face 98 66 11 12
 
 frame eye.zero
-................
-...##########...
-..############..
-.####......####.
-.###........###.
-.###........###.
-.###........###.
-.###........###.
-.###........###.
-.###........###.
-.###........###.
-.###........###.
-.####......####.
-..############..
-...##########...
-................
+ellipse face 80 80 52 74
+ellipse back 80 80 30 52
 
 frame eye.one
-................
-.......###......
-.....#####......
-...#######......
-...###.###......
-.......###......
-.......###......
-.......###......
-.......###......
-.......###......
-.......###......
-.......###......
-.......###......
-...###########..
-...###########..
-................
+line face 22 48 44 84 17 84 143
+line face 22 48 143 120 143
 
 frame eye.question
-....########....
-..############..
-.####......####.
-.###........###.
-.###........###.
-...........####.
-.........#####..
-.......#####....
-......####......
-......###.......
-......###.......
-................
-................
-......###.......
-......###.......
-......###.......
+curve face 22 36 48 38 14 80 14
+curve face 22 80 14 124 14 124 48
+curve face 22 124 48 124 70 98 82
+curve face 22 98 82 80 90 80 106
+ellipse face 80 142 14 14
+
+# ---- Lids, over the eyes
+
+frame lid.half
+box back 0 -5 160 75
+line face 12 12 70 148 70
+
+frame lid.low
+box back 0 -5 160 110
+line face 12 18 105 142 105
+
+frame lid.shut
+box back 0 -5 160 170
+curve face 14 14 92 80 126 146 92
+
+frame lid.serious
+polygon back 0 -5 160 -5 160 72 0 22
+line face 16 8 26 152 72
+
+frame lid.tired
+polygon back 0 -5 160 -5 160 48 0 88
+line face 12 10 86 150 52
+
+# ---- Brows
+
+frame brow.1
+line face 8 22 48 138 34
+
+frame brow.2
+curve face 13 14 50 80 42 142 14
+
+frame brow.3a
+curve face 16 14 50 80 42 142 10
+
+frame brow.3b
+curve face 16 18 52 84 44 146 12
+
+# ---- Mouths
 
 frame mouth.smile
-........................
-...##..............##...
-...###............###...
-....####........####....
-......############......
-........########........
-........................
-........................
+curve face 16 34 18 120 98 206 18
 
 frame mouth.flat
-........................
-........................
-........................
-.....##############.....
-.....##############.....
-........................
-........................
-........................
+line face 16 54 46 186 46
 
-frame mouth.whistle.small
-........................
-..........####..........
-.........##..##.........
-.........#....#.........
-.........##..##.........
-..........####..........
-........................
-........................
+frame mouth.whistle1
+ellipse face 120 46 24 24
+ellipse back 120 46 11 11
 
-frame mouth.whistle.large
-..........####..........
-.........######.........
-........##....##........
-........##....##........
-........##....##........
-.........######.........
-..........####..........
-........................
+frame mouth.whistle2
+ellipse face 120 46 32 34
+ellipse back 120 46 17 19
 
-frame mouth.chill.1
-........................
-....################....
-....#..#..#..#..#..#....
-....################....
-....#..#..#..#..#..#....
-....################....
-........................
-........................
+frame mouth.chill1
+line face 14 40 34 60 56 80 34 100 56 120 34 140 56 160 34 180 56 200 34
 
-frame mouth.chill.2
-........................
-........................
-....################....
-....##..#..#..#..#.#....
-....################....
-....##..#..#..#..#.#....
-....################....
-........................
+frame mouth.chill2
+line face 14 40 56 60 34 80 56 100 34 120 56 140 34 160 56 180 34 200 56
 
 frame mouth.uneasy
-........................
-........................
-......####....####......
-.....######..######.....
-....##....####....##....
-...........##...........
-........................
-........................
-
-frame mouth.frown
-........................
-........########........
-......############......
-....####........####....
-...###............###...
-...##..............##...
-........................
-........................
+curve face 14 46 58 74 18 102 42
+curve face 14 102 42 120 58 138 42
+curve face 14 138 42 166 18 194 58
 
 frame mouth.grit
-...##################...
-..##..##..##..##..####..
-..##..##..##..##..####..
-..####################..
-..##..##..##..##..####..
-..##..##..##..##..####..
-...##################...
-........................
+line face 60 60 44 180 44
+line back 40 60 44 180 44
+line face 7 40 44 200 44
+line face 7 72 24 72 64
+line face 7 104 24 104 64
+line face 7 136 24 136 64
+line face 7 168 24 168 64
 
-frame note.up
-...####
-...#..#
-...#..#
-...#..#
-.###.##
-.###.##
-.......
-.......
+# ---- Marks
 
-frame note.down
-.......
-.......
-...####
-...#..#
-...#..#
-...#..#
-.###.##
-.###.##
+frame note1
+line face 8 26 62 26 18 62 10 62 54
+ellipse face 17 63 13 10
+ellipse face 53 55 13 10
 
-frame sweat.1
-...-...
-..-#-..
-.-#+#-.
-.-#+#-.
--#+++#-
--#+++#-
-.-###-.
-..---..
-.......
-.......
-.......
-.......
-.......
-.......
+frame note2
+line face 8 26 54 26 10 62 2 62 46
+ellipse face 17 55 13 10
+ellipse face 53 47 13 10
 
-frame sweat.2
-.......
-.......
-.......
-...-...
-..-#-..
-.-#+#-.
-.-#+#-.
--#+++#-
--#+++#-
-.-###-.
-..---..
-.......
-.......
-.......
+frame drop1
+polygon #F4F6FF 30 0 12 38 48 38
+ellipse #F4F6FF 30 44 20 20
 
-frame sweat.3
-.......
-.......
-.......
-.......
-.......
-.......
-...-...
-..-#-..
-.-#+#-.
-.-#+#-.
--#+++#-
--#+++#-
-.-###-.
-..---..
+frame drop2
+polygon #F4F6FF 30 14 12 52 48 52
+ellipse #F4F6FF 30 58 20 20
 
-frame brows.1
-......................................................
-......................................................
-......................................................
-..............#........................#..............
-........######..........................######........
-.#######......................................#######.
+frame drop3
+polygon #F4F6FF 30 32 12 70 48 70
+ellipse #F4F6FF 30 76 20 20
 
-frame brows.2
-..............#........................#..............
-...........####........................####...........
-........######..........................######........
-.....######................................######.....
-.#######......................................#######.
-.####............................................####.
+frame drop4
+polygon #F4F6FF 30 54 12 92 48 92
+ellipse #F4F6FF 30 98 20 20
 
-frame brows.3a
-..............#........................#..............
-...........####........................####...........
-........######..........................######........
-.....######................................######.....
-.#######......................................#######.
-.####............................................####.
-
-frame brows.3b
-...............#........................#.............
-............####........................####..........
-.........######..........................######.......
-......######................................######....
-..#######......................................#######
-..####............................................####
+frame drop5
+polygon #F4F6FF 30 80 12 118 48 118
+ellipse #F4F6FF 30 124 20 20
 
 frame vein
-..#.#..
-..#.#..
-##...##
-.......
-##...##
-..#.#..
-..#.#..
+curve face 8 24 6 26 26 6 26
+curve face 8 46 6 44 26 64 26
+curve face 8 24 64 26 44 6 44
+curve face 8 46 64 44 44 64 44
+
+# ---- Animations
 
 animation eye.idle
-eye.open 2800
-eye.shut 130
-eye.open 3600
-eye.left 900
-eye.open 500
-eye.right 900
-eye.open 2200
-eye.shut 130
-eye.open 250
-eye.shut 130
-eye.open 4000
-eye.shut 130
-
-animation eye.slow
-eye.open 500
-eye.half 180
-eye.low 180
-eye.shut 500
-eye.low 180
-eye.half 180
-eye.open 1300
+eye.open 6500
+eye.left1 60
+eye.left2 900
+eye.left1 60
+eye.open 700
+eye.right1 60
+eye.right2 900
+eye.right1 60
+eye.open 5200
 
 animation eye.scan
-eye.left 450
-eye.open 150
-eye.right 450
-eye.open 150
+eye.left2 350
+eye.left1 90
+eye.open 90
+eye.right1 90
+eye.right2 350
+eye.right1 90
+eye.open 90
+eye.left1 90
 
-animation eye.binary.left
+animation eye.binary1
 eye.zero 250
-eye.one 250
-eye.one 250
+eye.one 500
 eye.zero 250
 eye.one 250
 
-animation eye.binary.right
+animation eye.binary2
 eye.one 250
 eye.zero 250
 eye.one 250
-eye.zero 250
-eye.zero 250
+eye.zero 500
 
-animation eye.sleepy
-eye.tired 2500
-eye.shut 700
-eye.tired 1800
-eye.shut 1100
+frame lid.open
+ellipse back 0 0 0 0
+
+animation lid.idle
+lid.open 2800
+lid.half 50
+lid.shut 110
+lid.half 50
+lid.open 6100
+lid.shut 110
+lid.open 220
+lid.shut 110
+
+animation lid.slow
+lid.open 300
+lid.half 200
+lid.low 200
+lid.shut 600
+lid.low 200
+lid.half 200
+lid.open 1200
+
+animation lid.sleepy
+lid.tired 2500
+lid.shut 700
+lid.tired 1800
+lid.shut 1100
+
+animation brow.3
+brow.3a 80
+brow.3b 80
 
 animation mouth.whistle
-mouth.whistle.small 350
-mouth.whistle.large 350
+mouth.whistle1 350
+mouth.whistle2 350
 
 animation mouth.chill
-mouth.chill.1 90
-mouth.chill.2 90
+mouth.chill1 90
+mouth.chill2 90
 
 animation note
-note.down 350
-note.up 350
+note1 350
+note2 350
 
-animation sweat
-sweat.1 500
-sweat.2 350
-sweat.3 350
+animation drop
+drop1 700
+drop2 150
+drop3 150
+drop4 150
+drop5 200
 
-animation brows.3
-brows.3a 80
-brows.3b 80
+# ---- Expressions
 
 expression idle
 left eye.idle
 right eye.idle
+left.lid lid.idle
+right.lid lid.idle
 mouth mouth.smile
 
 expression whistle
@@ -498,15 +285,20 @@ mouth mouth.whistle
 note note
 
 expression binary
-left eye.binary.left
-right eye.binary.right
+left eye.binary1
+right eye.binary2
+left.lid none
+right.lid none
 
 expression question
 right eye.question
+right.lid none
 
 expression serious
-left eye.serious
-right eye.serious mirrored
+left.lid lid.serious
+right.lid lid.serious mirrored
+left eye.open
+right eye.open
 mouth mouth.flat
 
 expression scan
@@ -514,33 +306,35 @@ left eye.scan
 right eye.scan
 
 expression blink
-left eye.slow
-right eye.slow
+left.lid lid.slow
+right.lid lid.slow
 
 expression cold
 mouth mouth.chill
 
 expression hot
-sweat sweat
+sweat drop
 
 expression stress1
-stress brows.1
+left.brow brow.1
+right.brow brow.1 mirrored
 
 expression stress2
-stress brows.2
+left.brow brow.2
+right.brow brow.2 mirrored
 mouth mouth.uneasy
 
 expression stress3
-stress brows.3
+left.brow brow.3
+right.brow brow.3 mirrored
 mouth mouth.grit
 vein vein
 
 expression tired
-left eye.sleepy
-right eye.sleepy mirrored
+left.lid lid.sleepy
+right.lid lid.sleepy mirrored
 
 expression asleep
-left eye.shut
-right eye.shut
+left.lid lid.shut
+right.lid lid.shut
 mouth mouth.flat
-stress none

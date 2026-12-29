@@ -6,7 +6,7 @@
 
 namespace bb::display {
 	namespace {
-		template <int HEIGHT> const std::uint8_t *Find(const Glyph<HEIGHT> *glyphs, std::size_t count, char32_t character) {
+		template <int HEIGHT> const std::uint16_t *Find(const Glyph<HEIGHT> *glyphs, std::size_t count, char32_t character) {
 			const auto *end = glyphs + count;
 			const auto *found =
 			    std::lower_bound(glyphs, end, character, [](const Glyph<HEIGHT> &g, char32_t c) { return g.code < c; });
@@ -15,19 +15,19 @@ namespace bb::display {
 	} // namespace
 
 	const Font &Font::Small() {
-		static const Font font(6, 10);
+		static const Font font(10, 20);
 		return font;
 	}
 	const Font &Font::Large() {
-		static const Font font(8, 13);
+		static const Font font(14, 28);
 		return font;
 	}
 
-	const std::uint8_t *Font::Rows(char32_t character) const {
+	const std::uint16_t *Font::Rows(char32_t character) const {
 		const auto find = [this](char32_t c) {
-			return width_ == 6 ? Find(kSmallGlyphs, kSmallCount, c) : Find(kLargeGlyphs, kLargeCount, c);
+			return width_ == 10 ? Find(kSmallGlyphs, kSmallCount, c) : Find(kLargeGlyphs, kLargeCount, c);
 		};
-		const std::uint8_t *rows = find(character);
+		const std::uint16_t *rows = find(character);
 		return rows ? rows : find('?');
 	}
 

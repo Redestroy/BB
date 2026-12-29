@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <sstream>
 #include <stdexcept>
 
@@ -16,29 +17,59 @@ namespace bb::display {
 			return std::stoi(text);
 		}
 
-		Color Mix(Color a, Color b) {
-			return kBlack | (((a & 0xFEFEFE) >> 1) + ((b & 0xFEFEFE) >> 1));
+		double Coordinate(const std::string &text) {
+			char *end = nullptr;
+			const double value = std::strtod(text.c_str(), &end);
+			if (text.empty() || *end || !(std::abs(value) <= 10000))
+				throw std::runtime_error("expected a number, not '" + text + "'");
+			return value;
 		}
 
-		Image ReadFrame(const std::vector<std::string> &rows, Color color, Color background) {
-			std::size_t width = 0;
-			for (const std::string &row : rows)
-				width = std::max(width, row.size());
-			Image frame(static_cast<int>(width), static_cast<int>(rows.size()));
-			for (std::size_t y = 0; y < rows.size(); ++y)
-				for (std::size_t x = 0; x < rows[y].size(); ++x) {
-					const char c = rows[y][x];
-					if (c != '#' && c != '+' && c != '-' && c != '.')
-						throw std::runtime_error(std::string("a picture is made of # + - and . but has '") + c + "'");
-					frame.SetPixel(static_cast<int>(x), static_cast<int>(y),
-					               c == '#'   ? color
-					               : c == '+' ? Mix(color, background)
-					               : c == '-' ? background
-					                          : kClear);
-				}
-			return frame;
+		Color ReadColor(const std::string &name, Color color, Color background) {
+			if (name == "face")
+				return color;
+			if (name == "back")
+				return background;
+			if (name.size() == 7 && name[0] == '#' && name.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos)
+				return kBlack | static_cast<Color>(std::strtoul(name.c_str() + 1, nullptr, 16));
+			throw std::runtime_error("a colour is face, back or such as #FFFFFF, not '" + name + "'");
 		}
 	} // namespace
+
+	Face::Shape Face::ReadShape(const std::string &line, Color color, Color background) {
+		const std::vector<std::string> words = SplitWords(line);
+		if (words.size() < 2)
+			throw std::runtime_error("cannot read '" + line + "'");
+		Shape shape{Shape::Kind::POLYGON, ReadColor(words[1], color, background), {}};
+		std::vector<double> n;
+		for (std::size_t i = 2; i < words.size(); ++i)
+			n.push_back(Coordinate(words[i]));
+		if (words[0] == "ellipse" && n.size() == 4) {
+			shape.kind = Shape::Kind::ELLIPSE;
+			shape.points = {{n[0], n[1]}, {n[2], n[3]}};
+		} else if (words[0] == "box" && n.size() == 4) {
+			shape.points = {{n[0], n[1]}, {n[0] + n[2], n[1]}, {n[0] + n[2], n[1] + n[3]}, {n[0], n[1] + n[3]}};
+		} else if (words[0] == "polygon" && n.size() >= 6 && n.size() % 2 == 0) {
+			for (std::size_t i = 0; i < n.size(); i += 2)
+				shape.points.push_back({n[i], n[i + 1]});
+		} else if (words[0] == "line" && n.size() >= 5 && n.size() % 2 == 1) {
+			shape.kind = Shape::Kind::LINE;
+			shape.thickness = n[0];
+			for (std::size_t i = 1; i < n.size(); i += 2)
+				shape.points.push_back({n[i], n[i + 1]});
+		} else if (words[0] == "curve" && n.size() == 7) {
+			// Leaves the first point towards the second one, and arrives at the third one from there.
+			shape.kind = Shape::Kind::LINE;
+			shape.thickness = n[0];
+			constexpr int kPieces = 24;
+			for (int i = 0; i <= kPieces; ++i) {
+				const double t = static_cast<double>(i) / kPieces, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+				shape.points.push_back({a * n[1] + b * n[3] + c * n[5], a * n[2] + b * n[4] + c * n[6]});
+			}
+		} else
+			throw std::runtime_error("cannot read '" + line + "'");
+		return shape;
+	}
 
 	Face::Face(const std::string &text, Color color, Color background) {
 		std::vector<std::string> lines = CleanLines(text);
@@ -65,11 +96,15 @@ namespace bb::display {
 					continue;
 				const std::vector<std::string> words = SplitWords(lines[at]);
 				if (words[0] == "size" && words.size() == 3) {
-					size_ = {Number(words[1], 1000), Number(words[2], 1000)};
-				} else if (words[0] == "part" && words.size() == 4) {
-					parts_.push_back({words[1], {Number(words[2], 1000), Number(words[3], 1000)}});
+					width_ = Number(words[1], 10000);
+					height_ = Number(words[2], 10000);
+				} else if (words[0] == "part" && words.size() == 5) {
+					parts_.push_back({words[1], Coordinate(words[2]), Coordinate(words[3]), Coordinate(words[4])});
 				} else if (words[0] == "frame" && words.size() == 2) {
-					frames_[words[1]] = ReadFrame(block(), color, background);
+					Frame frame;
+					for (const std::string &line : block())
+						frame.push_back(ReadShape(line, color, background));
+					frames_[words[1]] = frame;
 				} else if (words[0] == "animation" && words.size() == 2) {
 					std::vector<Step> steps;
 					for (const std::string &line : block()) {
@@ -98,7 +133,7 @@ namespace bb::display {
 				throw std::runtime_error("face.txt line " + std::to_string(start + 1) + ": " + e.what());
 			}
 		}
-		if (size_.width == 0 || size_.height == 0)
+		if (width_ <= 0 || height_ <= 0)
 			throw std::runtime_error("face.txt: no size");
 		if (!Has("idle"))
 			throw std::runtime_error("face.txt: no expression idle");
@@ -123,7 +158,7 @@ namespace bb::display {
 					looks_[part] = look;
 	}
 
-	const Image *Face::Frame(const std::string &name, double age) const {
+	const Face::Frame *Face::FrameAt(const std::string &name, double age) const {
 		const auto animation = animations_.find(name);
 		if (animation == animations_.end()) {
 			const auto frame = frames_.find(name);
@@ -147,12 +182,31 @@ namespace bb::display {
 		return &frames_.at(current->frame);
 	}
 
-	Image Face::Draw(double now) const {
-		Image face(size_.width, size_.height);
-		for (const Part &part : parts_)
-			if (const auto look = looks_.find(part.name); look != looks_.end())
-				if (const Image *frame = Frame(look->second.animation, std::max(0.0, now - since_)))
-					face.Draw(part.at, *frame, 1, look->second.mirrored);
-		return face;
+	void Face::Draw(Image &image, const Rect &area, double now) const {
+		const double scale = std::min(area.width / width_, area.height / height_);
+		const double left = area.x + (area.width - width_ * scale) / 2, top = area.y + (area.height - height_ * scale) / 2;
+		for (const Part &part : parts_) {
+			const auto look = looks_.find(part.name);
+			const Frame *frame = look == looks_.end() ? nullptr : FrameAt(look->second.animation, std::max(0.0, now - since_));
+			if (!frame)
+				continue;
+			const auto place = [&](PointF p) {
+				const double x = look->second.mirrored ? part.width - p.x : p.x;
+				return PointF{left + (part.x + x) * scale, top + (part.y + p.y) * scale};
+			};
+			for (const Shape &shape : *frame) {
+				if (shape.kind == Shape::Kind::ELLIPSE) {
+					image.FillEllipse(place(shape.points[0]), shape.points[1].x * scale, shape.points[1].y * scale, shape.color);
+					continue;
+				}
+				std::vector<PointF> points;
+				for (const PointF &point : shape.points)
+					points.push_back(place(point));
+				if (shape.kind == Shape::Kind::POLYGON)
+					image.FillPolygon(points, shape.color);
+				else
+					image.DrawStroke(points, shape.thickness * scale, shape.color);
+			}
+		}
 	}
 } // namespace bb::display

@@ -3,8 +3,8 @@
 // on a PixelDisplay. It knows neither the agent's socket nor the screen.
 //
 // Display mode, from top to bottom: the face, or the device tree or the task in its place; the subtitles, which are BB's
-// text output; the line that is typed; the last typed command and what came of it.
-#include <optional>
+// text output; the line that is typed; the last typed command and what came of it. A view stays until it is left with
+// Esc or `exit`, or the command `emote`.
 #include <string>
 #include <vector>
 
@@ -29,7 +29,7 @@ namespace bb::display {
 		Ui &operator=(const Ui &) = delete;
 
 		// A key, and what the program has to do about it.
-		Action Press(const Key &key, double now);
+		Action Press(const Key &key);
 		void SetKeyboard(bool connected) { keyboard_ = connected; }
 
 		void SetStatus(const Status &status, double now);
@@ -48,8 +48,8 @@ namespace bb::display {
 			std::string text;
 			bool dim = false;
 		};
+		void DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const;
 		void Print(const std::string &text);
-		void DrawFace(Image &image, const Rect &area, double now);
 		void DrawView(Image &image, const Rect &area, View view, double now) const;
 		void DrawSubtitles(Image &image, const Rect &area, double now) const;
 		void DrawCommandLine(Image &image, double now) const;
@@ -65,7 +65,7 @@ namespace bb::display {
 		bool command_line_ = false;
 
 		View view_ = View::FACE;
-		double view_from_ = 0, view_until_ = 0;
+		double view_from_ = 0;
 
 		double message_since_ = 0;        // the agent's text
 		std::vector<std::string> output_; // of the last typed command, shown before the agent's text

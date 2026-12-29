@@ -20,6 +20,10 @@ namespace bb::display {
 	struct Point {
 		int x = 0, y = 0;
 	};
+	// For shapes that are enlarged before they are drawn. The pixel (x, y) covers x to x + 1 and y to y + 1.
+	struct PointF {
+		double x = 0, y = 0;
+	};
 	struct Size {
 		int width = 0, height = 0;
 		bool operator==(const Size &o) const { return width == o.width && height == o.height; }
@@ -29,6 +33,7 @@ namespace bb::display {
 		int x = 0, y = 0, width = 0, height = 0;
 	};
 
+	// Shapes have hard edges: a pixel belongs to a shape when its middle does.
 	class Image {
 	  public:
 		Image() = default;
@@ -54,6 +59,10 @@ namespace bb::display {
 		void FillRect(const Rect &rect, Color color);
 		void DrawRect(const Rect &rect, Color color); // the outline
 		void DrawLine(Point from, Point to, Color color);
+		void FillEllipse(PointF middle, double radius_x, double radius_y, Color color);
+		void FillPolygon(const std::vector<PointF> &corners, Color color);
+		// A line through the points, with round ends and corners.
+		void DrawStroke(const std::vector<PointF> &points, double thickness, Color color);
 
 		// Copies a region of another picture, except for its clear pixels. `scale` makes every pixel a square of that many
 		// pixels, and `mirrored` swaps left and right.
@@ -64,6 +73,8 @@ namespace bb::display {
 
 		// One line of text; `at` is its top left corner. Returns the x where the next character would go.
 		int DrawText(Point at, std::string_view text, const Font &font, Color color);
+		// The same with an outline of `width` pixels around every character, so that it can be read on any picture.
+		int DrawText(Point at, std::string_view text, const Font &font, Color color, Color outline, int width);
 
 		bool operator==(const Image &o) const { return size_ == o.size_ && pixels_ == o.pixels_; }
 		bool operator!=(const Image &o) const { return !(*this == o); }

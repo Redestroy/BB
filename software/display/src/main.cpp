@@ -92,7 +92,7 @@ namespace {
 				next_keyboard = now + kKeyboardTime;
 			}
 			for (const Key &key : terminal.Read()) {
-				const Ui::Action action = ui.Press(key, now);
+				const Ui::Action action = ui.Press(key);
 				if (action.kind == Ui::Action::Kind::QUIT)
 					return;
 				if (action.kind == Ui::Action::Kind::CANCEL)

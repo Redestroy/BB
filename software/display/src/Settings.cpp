@@ -24,13 +24,13 @@ namespace bb::display {
 		Size ReadSize(const std::string &text) {
 			const std::size_t x = text.find('x');
 			if (x == std::string::npos)
-				throw std::runtime_error("expected a size such as 400x240");
+				throw std::runtime_error("expected a size such as 800x480");
 			return {Whole(text.substr(0, x), 100, 4096), Whole(text.substr(x + 1), 100, 4096)};
 		}
 
 		Color ReadColor(const std::string &text) {
 			if (text.size() != 7 || text[0] != '#' || text.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos)
-				throw std::runtime_error("expected a colour such as #9BE8FF");
+				throw std::runtime_error("expected a colour such as #8FD3FF");
 			return kBlack | static_cast<Color>(std::strtoul(text.c_str() + 1, nullptr, 16));
 		}
 
@@ -62,10 +62,14 @@ namespace bb::display {
 				s.color = ReadColor(value);
 			else if (name == "background")
 				s.display.background = ReadColor(value);
+			else if (name == "text")
+				s.text = ReadColor(value);
+			else if (name == "outline")
+				s.outline = ReadColor(value);
+			else if (name == "console")
+				s.console = ReadColor(value);
 			else if (name == "command_time")
 				s.command_time = Number(value, 0, 3600);
-			else if (name == "view_time")
-				s.view_time = Number(value, 0, 3600);
 			else if (name == "page_time")
 				s.page_time = Number(value, 1, 3600);
 			else if (name == "cold")

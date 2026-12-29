@@ -7,15 +7,15 @@
 
 namespace bb::display {
 	namespace {
-		constexpr int kMargin = 4;                 // frame pixels
+		constexpr int kMargin = 8;                 // frame pixels
 		constexpr int kSubtitleLines = 2;          // on one page
-		constexpr int kLeading = 2;                // frame pixels between two lines
+		constexpr int kLeading = 4;                // frame pixels between two lines
 		constexpr double kViewDelay = 1.2;         // s in which the face still reacts to the command
 		constexpr std::size_t kMostOutput = 60;    // lines of a command in the subtitles
 		constexpr std::size_t kMostPrinted = 1000; // lines in command line mode
 
 		Color Dim(Color color) {
-			return kBlack | (color >> 1 & 0x7F7F7F);
+			return kBlack | ((color >> 1 & 0x7F7F7F) + (color >> 2 & 0x3F3F3F)); // three quarters
 		}
 
 		// Which page of `count` lines, `size` at a time, is shown after `age` seconds.
@@ -31,10 +31,10 @@ namespace bb::display {
 	} // namespace
 
 	View Ui::ShownView(double now) const {
-		return connected_ && now >= view_from_ && now < view_until_ ? view_ : View::FACE;
+		return connected_ && now >= view_from_ ? view_ : View::FACE;
 	}
 
-	Ui::Action Ui::Press(const Key &key, double now) {
+	Ui::Action Ui::Press(const Key &key) {
 		using Kind = Action::Kind;
 		keyboard_ = true;
 		if (key.kind == Key::Kind::QUIT)
@@ -43,12 +43,11 @@ namespace bb::display {
 			input_.Clear();
 			return {Kind::CANCEL, {}};
 		}
-		const bool closed = now < view_until_;
-		view_until_ = 0; // any key gives the face back
 		if (key.kind == Key::Kind::ESCAPE) {
-			if (!closed)
-				input_.Clear();
+			input_.Clear();
 			output_.clear();
+			if (!command_line_)
+				view_ = View::FACE;
 			return {};
 		}
 		if (command_line_ && (key.kind == Key::Kind::PAGE_UP || key.kind == Key::Kind::PAGE_DOWN)) {
@@ -75,8 +74,11 @@ namespace bb::display {
 				command_line_ = false;
 			else if (command_line_)
 				Print("this is the command line; 'exit' leaves it");
-			else
-				last_ = "exit: this is the display already";
+			else if (view_ != View::FACE) {
+				view_ = View::FACE;
+				last_ = "exit: ok";
+			} else
+				last_ = "exit: this is the face already";
 			return {};
 		}
 		typed_ = line;
@@ -92,12 +94,15 @@ namespace bb::display {
 		}
 		connected_ = true;
 		status_ = status;
-		if (mood_.Update(status, now))
-			if (const View *view = FindCommand(settings_.views, mood_.Command()); view && *view != View::FACE) {
-				view_ = *view;
-				view_from_ = now + (FindCommand(settings_.faces, mood_.Command()) ? kViewDelay : 0);
-				view_until_ = view_from_ + settings_.view_time;
-			}
+		if (!mood_.Update(status, now))
+			return;
+		static const std::map<std::string, View> emote{{"emote", View::FACE}};
+		if (FindCommand(emote, mood_.Command()))
+			view_ = View::FACE;
+		else if (const View *view = FindCommand(settings_.views, mood_.Command()); view && *view != View::FACE) {
+			view_ = *view;
+			view_from_ = now + (FindCommand(settings_.faces, mood_.Command()) ? kViewDelay : 0);
+		}
 	}
 
 	void Ui::Output(const std::string &line, bool last, double now) {
@@ -135,20 +140,19 @@ namespace bb::display {
 			DrawCommandLine(text, now);
 			return;
 		}
-		const Font &font = Font::Large();
-		const int line = font.Height() + kLeading, width = text.Width(), columns = (width - 2 * kMargin) / font.Width();
-
-		// The typed line and the last command.
-		int y = text.Height() - kMargin / 2 - 2 * line;
-		const int left = (width - columns * font.Width()) / 2;
+		// The typed line and the last command, on a darker strip.
+		const Font &font = Font::Small();
+		const int line = font.Height() + kLeading, columns = (text.Width() - 2 * kMargin) / font.Width();
+		int y = text.Height() - 2 * line - kMargin;
+		text.FillRect({0, y - kMargin / 2, text.Width(), text.Height()}, settings_.console);
 		if (keyboard_) {
 			int cursor = 0;
 			const std::string typed = input_.Visible(columns - 2, cursor);
-			text.DrawText({left, y}, "> " + typed, font, settings_.color);
+			DrawLabel(text, {kMargin, y}, "> " + typed, font, settings_.text);
 			if (std::fmod(now, 1.0) < 0.5)
-				text.FillRect({left + (cursor + 2) * font.Width(), y + font.Height() - 1, font.Width(), 2}, settings_.color);
+				text.FillRect({kMargin + (cursor + 2) * font.Width(), y + font.Height() - 2, font.Width(), 3}, settings_.text);
 		} else
-			text.DrawText({left, y}, "no keyboard", font, Dim(settings_.color));
+			DrawLabel(text, {kMargin, y}, "no keyboard", font, Dim(settings_.text));
 		// A long command must not push its result off the screen.
 		std::string last = last_;
 		if (last.compare(0, typed_.size() + 2, typed_ + ": ") == 0) {
@@ -156,25 +160,23 @@ namespace bb::display {
 			const int room = columns - static_cast<int>(Characters(result).size());
 			last = Shorten(typed_, std::max(columns / 2, room)) + result;
 		}
-		text.DrawText({left, y + line}, Shorten(last, columns), font, Dim(settings_.color));
+		DrawLabel(text, {kMargin, y + line}, Shorten(last, columns), font, Dim(settings_.text));
 
-		y -= kMargin + kSubtitleLines * line;
-		DrawSubtitles(text, {left, y, columns * font.Width(), kSubtitleLines * line}, now);
+		const int subtitles = kSubtitleLines * (Font::Large().Height() + kLeading);
+		y -= kMargin + subtitles;
+		DrawSubtitles(text, {kMargin, y, text.Width() - 2 * kMargin, subtitles}, now);
 
-		const Rect area{0, 0, width, y};
-		const View view = ShownView(now);
-		if (view == View::FACE)
-			DrawFace(picture, area, now);
-		else
+		const Rect area{kMargin, kMargin, text.Width() - 2 * kMargin, y - kMargin};
+		if (const View view = ShownView(now); view != View::FACE)
 			DrawView(text, area, view, now);
+		else {
+			face_.Wear(connected_ ? mood_.Expressions(now) : std::vector<std::string>{"idle", "asleep"}, now);
+			face_.Draw(picture, area, now);
+		}
 	}
 
-	void Ui::DrawFace(Image &image, const Rect &area, double now) {
-		face_.Wear(connected_ ? mood_.Expressions(now) : std::vector<std::string>{"idle", "asleep"}, now);
-		const Size size = face_.GetSize();
-		const int scale = std::max(1, std::min(area.width / size.width, area.height / size.height));
-		image.Draw({area.x + (area.width - size.width * scale) / 2, area.y + (area.height - size.height * scale) / 2},
-		           face_.Draw(now), scale);
+	void Ui::DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const {
+		image.DrawText(at, text, font, color, settings_.outline, &font == &Font::Large() ? 2 : 1);
 	}
 
 	void Ui::DrawSubtitles(Image &image, const Rect &area, double now) const {
@@ -206,7 +208,7 @@ namespace bb::display {
 		int y = area.y + (area.height - static_cast<int>(end - first) * (font.Height() + kLeading)) / 2;
 		for (std::size_t i = first; i < end; ++i, y += font.Height() + kLeading) {
 			const int width = static_cast<int>(Characters(lines[i]).size()) * font.Width();
-			image.DrawText({area.x + (area.width - width) / 2, y}, lines[i], font, settings_.color);
+			DrawLabel(image, {area.x + (area.width - width) / 2, y}, lines[i], font, settings_.text);
 		}
 	}
 
@@ -247,24 +249,25 @@ namespace bb::display {
 	void Ui::DrawView(Image &image, const Rect &area, View view, double now) const {
 		const Font &font = Font::Small();
 		const std::vector<Line> lines = view == View::TREE ? TreeLines() : TaskLines();
-		const int columns = (area.width - 2 * kMargin) / font.Width(), top = area.y + kMargin + font.Height() + 4;
+		const int columns = area.width / font.Width(), top = area.y + font.Height() + kMargin;
 		const auto rows = static_cast<std::size_t>(std::max(1, (area.y + area.height - top) / font.Height()));
 		const std::size_t page = Page(lines.size(), rows, now - view_from_, settings_.page_time);
 		std::string title = view == View::TREE ? "devices" : "task";
 		if (lines.size() > rows)
 			title += " " + std::to_string(page + 1) + "/" + std::to_string((lines.size() + rows - 1) / rows);
-		image.DrawText({area.x + kMargin, area.y + kMargin}, title, font, settings_.color);
-		image.FillRect({area.x + kMargin, top - 4, area.width - 2 * kMargin, 1}, Dim(settings_.color));
+		DrawLabel(image, {area.x, area.y}, title, font, settings_.color);
+		image.FillRect({area.x, top - 5, area.width, 2}, Dim(settings_.color));
 		int y = top;
 		for (std::size_t i = page * rows; i < std::min(lines.size(), (page + 1) * rows); ++i, y += font.Height())
-			image.DrawText({area.x + kMargin, y}, Shorten(lines[i].text, columns), font,
-			               lines[i].dim ? Dim(settings_.color) : settings_.color);
+			DrawLabel(image, {area.x, y}, Shorten(lines[i].text, columns), font,
+			          lines[i].dim ? Dim(settings_.text) : settings_.text);
 	}
 
 	void Ui::DrawCommandLine(Image &image, double now) const {
 		const Font &font = Font::Small();
 		const int columns = (image.Width() - 2 * kMargin) / font.Width();
 		const int rows = (image.Height() - 2 * kMargin) / font.Height() - 1; // the last one is for typing
+		image.Fill(settings_.console);
 		std::vector<std::string> lines;
 		for (const std::string &line : printed_)
 			for (std::string &part : Wrap(line, columns))
@@ -273,11 +276,11 @@ namespace bb::display {
 		const int first = std::max(0, count - rows - std::min(scrolled_, std::max(0, count - rows)));
 		int y = kMargin;
 		for (int i = first; i < std::min(count, first + rows); ++i, y += font.Height())
-			image.DrawText({kMargin, y}, lines[static_cast<std::size_t>(i)], font, settings_.color);
+			DrawLabel(image, {kMargin, y}, lines[static_cast<std::size_t>(i)], font, settings_.text);
 		int cursor = 0;
 		const std::string typed = input_.Visible(columns - 2, cursor);
-		image.DrawText({kMargin, y}, "> " + typed, font, settings_.color);
+		DrawLabel(image, {kMargin, y}, "> " + typed, font, settings_.text);
 		if (std::fmod(now, 1.0) < 0.5)
-			image.FillRect({kMargin + (cursor + 2) * font.Width(), y + font.Height() - 1, font.Width(), 1}, settings_.color);
+			image.FillRect({kMargin + (cursor + 2) * font.Width(), y + font.Height() - 2, font.Width(), 3}, settings_.text);
 	}
 } // namespace bb::display

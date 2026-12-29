@@ -14,7 +14,7 @@ bb-display --screen 'file /tmp/bb.ppm 800x480'    # or into a picture file
 
 From top to bottom:
 
-1. **The face**, or the device tree after `tree` and the task after `task list`. These go away after 15 seconds or with any key.
+1. **The face**, or the device tree after `tree` and the task after `task list`. These stay until Esc, `exit`, the command `emote` or a restart of the program.
 2. **Subtitles**: the text of `show`, and the output of a typed command. Long texts go by in pages.
 3. **The line that is typed**, or "no keyboard".
 4. **The last typed command** and its result.
@@ -23,7 +23,7 @@ From top to bottom:
 | --- | --- |
 | Enter | Runs the line. `cli` opens the command line mode |
 | Up, Down | The lines typed before |
-| Esc | Clears the subtitles of a command, the view or the line |
+| Esc | Gives the face back, and clears the line and the subtitles of a command |
 | Ctrl-C | Cancels the typed command that still runs |
 | Ctrl-Q | Ends the program |
 
@@ -31,7 +31,7 @@ In **command line mode** the whole screen is a terminal for BB's commands. Page 
 
 ## The face
 
-The expression always starts from `idle`. BB's state goes on top of it, and the last command on top of that:
+An expression sets some parts of the face, such as the eyes, the lids or the mouth. Several blend: `idle` is always there, BB's state goes on top of it, and the last command on top of that. So a hot BB sweats while it scans, and a command wins where both want the same part.
 
 | Reason | Expression |
 | --- | --- |
@@ -43,8 +43,9 @@ The expression always starts from `idle`. BB's state goes on top of it, and the 
 
 A command keeps its expression until it ends, and for at least 3 seconds. `emote FACE` shows one expression whatever BB does, and `emote` alone goes back to this table.
 
-- [`display.conf`](../config/display.conf) has the table, the limits and times, the colours, and the size and direction of the picture.
-- [`face.txt`](../config/face.txt) has the pictures and animations, drawn with characters. A new expression there works in `emote` and `display.conf` at once; the display reads both files when it starts.
+- `emote` also leaves the tree and task views.
+- [`display.conf`](../config/display.conf) has the table, the limits and times, the colours, and the size and direction of the picture. `turn` rotates it. Settings for one screen go in `display.local.conf`.
+- [`face.txt`](../config/face.txt) has the pictures and animations, made of ellipses, lines and curves, with hard edges and in any size. A new expression there works in `emote` and `display.conf` at once; the display reads both files when it starts.
 
 ## How it is built
 
@@ -54,8 +55,8 @@ Ui, Face  --draw-->  PixelDisplay: layers -> frame -> resized  -->  ScreenPort: 
 
 | Part | What it does |
 | --- | --- |
-| [`Image.h`](include/bb/display/Image.h) | Draws pixels, rectangles, lines, regions of pictures, and text |
-| [`Font.h`](include/bb/display/Font.h) | Two fonts, with the letters of Latvian |
+| [`Image.h`](include/bb/display/Image.h) | Draws pixels, rectangles, ellipses, polygons, lines, regions of pictures, and text with or without an outline |
+| [`Font.h`](include/bb/display/Font.h) | Two sizes of a fixed-width font, with the letters of Latvian |
 | [`PixelDisplay.h`](include/bb/display/PixelDisplay.h) | The device level: puts layers together, turns the frame and resizes it to the screen |
 | [`ScreenPort.h`](include/bb/display/ScreenPort.h) | The port level: setting up a screen, bringing a finished picture to it, cleaning up |
 | `src/Mood` | From the status record to expressions |
@@ -65,4 +66,4 @@ Ui, Face  --draw-->  PixelDisplay: layers -> frame -> resized  -->  ScreenPort: 
 
 The drawing parts, `bb_draw`, know nothing about BB or MRS, so a display node in the agent can use them too. **A new kind of screen** needs only a class derived from `ScreenPort` and a name for it in `OpenScreen`.
 
-The fonts are the X.Org fonts 6x10 and 8x13, which are in the public domain; `tools/make-fonts.py` made `FontData.cpp` from them.
+The font is Terminus by Dimitar Toshkov Zhekov, under the [SIL Open Font License](fonts/OFL.txt); `tools/make-fonts.py` made `FontData.cpp` from it.

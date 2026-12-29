@@ -8,14 +8,14 @@
 namespace bb::display {
 	class Font {
 	  public:
-		static const Font &Small(); // 6x10
-		static const Font &Large(); // 8x13
+		static const Font &Small(); // 10x20, bold
+		static const Font &Large(); // 14x28, bold
 
 		int Width() const { return width_; }
 		int Height() const { return height_; }
 		// The rows of a character from top to bottom, each with its left pixel in the bit Width() - 1. A character the font
 		// does not have looks like '?'.
-		const std::uint8_t *Rows(char32_t character) const;
+		const std::uint16_t *Rows(char32_t character) const;
 
 	  private:
 		Font(int width, int height) : width_(width), height_(height) {}
