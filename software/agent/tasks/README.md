@@ -43,7 +43,7 @@ A_4: A_N/
 
 [`commands.mrst`](../../config/tasks/commands.mrst) is an example to load. `task start` runs it, and `status` shows the step, the result and the last lines that a command printed.
 
-- **Allowed commands:** `show`, `play`, `exec` and `api`, with the same rules as on the command line. `exec` and `api` only run what [`commands.conf`](../../config/README.md) lists. Any other command is refused when the task is loaded.
+- **Allowed commands:** `show`, `play`, `exec`, `api` and `emote`, with the same rules as on the command line. `exec` and `api` only run what [`commands.conf`](../../config/README.md) lists. Any other command is refused when the task is loaded.
 - **Devices:** the default display or speaker, unless the command names another with `--on`.
 - **Failure:** when the command fails, the task fails with the command's message.
 - **Pause:** the running command goes on to its end. The next step waits for `task resume`.
