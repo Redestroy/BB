@@ -352,7 +352,7 @@ TEST_CASE("api reports what went wrong") {
 	{
 		Server server("");
 		Fixture f("[api a]\ntimeout = 0.2\nurl = " + server.url + "\n");
-		CHECK(Contains(f.Error("api a"), "timed out"));
+		CHECK(f.Error("api a") == "a: curl took too long and was stopped");
 		f.Write("commands.conf", "[api a]\nurl = " + server.url + "\n");
 		std::string message;
 		const int before = server.requests;

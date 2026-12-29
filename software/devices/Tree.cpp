@@ -99,12 +99,19 @@ namespace bb {
 			return node;
 		}
 
-		const BoardPort *FindPort(const std::vector<BoardPort> &ports, const Part &part) {
-			const std::string connector = part.address.substr(0, part.address.find('.')); // where its hub is plugged in
-			for (const BoardPort &port : ports)
-				if (port.type == part.port &&
-				    std::find(port.addresses.begin(), port.addresses.end(), connector) != port.addresses.end())
-					return &port;
+		// The hub that "1-2.1" is plugged into: "1-2". Empty for a port of the Jetson itself.
+		std::string HubAddress(const std::string &address) {
+			const std::size_t dot = address.rfind('.');
+			return dot == std::string::npos ? std::string() : address.substr(0, dot);
+		}
+
+		// The connector a part is plugged into, directly or through hubs. The nearest one counts, because a connector can
+		// itself be on a hub that is soldered to the board.
+		const BoardPort *FindPort(const std::vector<BoardPort> &ports, const std::string &type, const std::string &address) {
+			for (std::string at = address; !at.empty(); at = HubAddress(at))
+				for (const BoardPort &port : ports)
+					if (port.type == type && std::find(port.addresses.begin(), port.addresses.end(), at) != port.addresses.end())
+						return &port;
 			return nullptr;
 		}
 
@@ -120,14 +127,15 @@ namespace bb {
 						Reserve(child);
 			}
 
-			// The parts on the internal or on the other ports. A part is inside the hub it is plugged into.
+			// The parts on the internal or on the other ports. A part is inside the hub it is plugged into, unless only one of
+			// the two is inside BB.
 			void Add(Record &parent, bool internal, const std::string &hub = {}) {
 				for (std::size_t i = 0, next; i < parts_.size(); i = next) {
 					const Part &part = parts_[i];
 					for (next = i + 1; next < parts_.size() && SameDevice(parts_[next], part);)
 						++next;
-					const BoardPort *port = FindPort(ports_, part);
-					if ((port && port->internal) != internal || HubOf(part) != hub)
+					const BoardPort *port = FindPort(ports_, part.port, part.address);
+					if (Internal(part.port, part.address) != internal || HubOf(part) != hub)
 						continue;
 					// A display with sound is a display and a speaker; a USB device with two functions is one block.
 					const bool block = part.port == "USB" && next - i > 1;
@@ -154,8 +162,9 @@ namespace bb {
 			void AddMissing(Record &parent) {
 				for (const BoardPort &port : ports_) {
 					const char *type = port.type == "HDMI" ? "display" : port.type == "CSI" ? "camera" : nullptr;
-					if (port.internal && type &&
-					    std::none_of(parts_.begin(), parts_.end(), [&](const Part &p) { return FindPort(ports_, p) == &port; }))
+					if (port.internal && type && std::none_of(parts_.begin(), parts_.end(), [&](const Part &p) {
+						    return FindPort(ports_, p.port, p.address) == &port;
+					    }))
 						AddPart(parent,
 						        {type, port.type, port.addresses[0], "", "", "", "", port.type == "HDMI" && !HasDisplay()},
 						        &port);
@@ -167,9 +176,13 @@ namespace bb {
 				return std::any_of(parts_.begin(), parts_.end(), [](const Part &p) { return p.type == "display"; });
 			}
 			static bool SameDevice(const Part &a, const Part &b) { return a.port == b.port && a.address == b.address; }
-			static std::string HubOf(const Part &part) {
-				const std::size_t dot = part.address.rfind('.');
-				return part.port == "USB" && dot != std::string::npos ? part.address.substr(0, dot) : std::string();
+			bool Internal(const std::string &type, const std::string &address) const {
+				const BoardPort *port = FindPort(ports_, type, address);
+				return port && port->internal;
+			}
+			std::string HubOf(const Part &part) const {
+				const std::string hub = part.port == "USB" ? HubAddress(part.address) : std::string();
+				return hub.empty() || Internal("USB", hub) != Internal("USB", part.address) ? std::string() : hub;
 			}
 
 			Record &AddPart(Record &parent, const Part &part, const BoardPort *port) {

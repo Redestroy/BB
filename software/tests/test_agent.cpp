@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <thread>
 #include <unistd.h>
 
@@ -38,6 +39,7 @@ namespace {
 		std::unique_ptr<bb::Agent> agent;
 
 		explicit Fixture(std::function<void(bb::Agent &)> setup = {}) {
+			setenv("BB_SCAN_ROOT", "/nowhere", 1); // not what is connected to the computer that runs the test
 			module->setup = std::move(setup);
 			auto modules = bb::MakeModules();
 			modules.emplace_back(module);

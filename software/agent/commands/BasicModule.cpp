@@ -170,9 +170,10 @@ namespace bb {
 					return;
 				if (line.compare(0, std::strlen(kStatus), kStatus) == 0)
 					status_ = line.substr(std::strlen(kStatus));
-				else if (line.compare(0, 6, "curl: ") == 0)
-					error_ = line.substr(6);
-				else if (line.empty())
+				else if (line.compare(0, 6, "curl: ") == 0) {
+					if (error_.empty()) // a second line only says where to find help
+						error_ = line.substr(6);
+				} else if (line.empty())
 					++blank_; // only printed when more follows: --write-out starts with a line break
 				else {
 					for (; blank_ > 0; --blank_)
@@ -209,8 +210,6 @@ namespace bb {
 				args.push_back(option);
 				args.push_back(value);
 			};
-			if (api.timeout > 0)
-				add("--max-time", std::to_string(api.timeout));
 			if (!api.key_file.empty()) {
 				CheckKeyFile(agent, api.key_file);
 				add("--header", "@" + api.key_file); // curl reads it, so the key is not in the process list
@@ -236,7 +235,8 @@ namespace bb {
 			} else if (call.args.size() == 1)
 				add("--data-raw", "");
 			add("--request", !api.method.empty() ? api.method : api.send == ApiConfig::Send::QUERY ? "GET" : "POST");
-			return std::make_unique<ApiJob>(name, StartProcess({args}));
+			// The timeout is not curl's --max-time: older versions want its decimals in the system's language, such as 0,2.
+			return std::make_unique<ApiJob>(name, StartProcess({args, "", api.timeout}));
 		}
 
 		class BasicModule : public Module {

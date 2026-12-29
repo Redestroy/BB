@@ -192,6 +192,24 @@ bb
 )");
 }
 
+TEST_CASE_FIXTURE(Fixture, "connectors on a hub of the board are told apart") {
+	File("config/ports.txt", "HUB USB internal 1-3\nJ10a USB internal 1-3.1\nJ10b USB external 1-3.2\n");
+	Usb("1-3", "1a40", "0801", "Hub", "09");
+	Keyboard("1-3.1");
+	Usb("1-3.2", "05e3", "0610", "Hub", "09");
+	Keyboard("1-3.2.4");
+	Start();
+	CHECK(Tree() == R"(
+bb
+  jetson
+    hub           HUB USB 1-3, Hub (virtual)
+      keyboard    J10a USB 1-3.1, USB Keyboard (virtual)
+  external
+    hub_2         J10b USB 1-3.2, Hub
+      keyboard_2  J10b USB 1-3.2.4, USB Keyboard
+)");
+}
+
 TEST_CASE_FIXTURE(Fixture, "scan reports and applies what changed") {
 	Keyboard("1-2");
 	Start();
@@ -287,6 +305,11 @@ TEST_CASE_FIXTURE(Fixture, "NVIDIA's display driver reports HDMI through a switc
 	}
 	Start();
 	CHECK(Device("display").available);
+	CHECK(Device("display").detail == "J4 HDMI, default");
+	File("sys/class/graphics/fb0/modes", "D:1920x1080p-60\nU:720x400p-70\n");
+	File("proc/asound/card0/eld#0.3", "monitor_present\t\t1\nmonitor_name\t\tTest Screen\nsad_count\t\t0\n");
+	CHECK(Run("scan").ok);
+	CHECK(Device("display").detail == "J4 HDMI, Test Screen, 1920x1080, default");
 }
 
 TEST_CASE_FIXTURE(Fixture, "a mistake in the configuration is reported") {

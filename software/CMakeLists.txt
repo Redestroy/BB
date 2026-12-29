@@ -25,13 +25,14 @@ target_compile_options(bb_options INTERFACE -Wall -Wextra -Wpedantic -Wno-missin
 target_compile_definitions(bb_options INTERFACE BB_VERSION="${PROJECT_VERSION}")
 
 enable_testing()
+find_package(Threads REQUIRED) # for the tests: before glibc 2.34, threads are not part of the C library
 include(cmake/Mrs.cmake)
 
 # bb_add_test(<name> <file in tests/> [libraries...]): one test program, run by ctest. Modules link bb_modules.
 function(bb_add_test name source)
 	if(BB_BUILD_TESTS)
 		add_executable(${name} "${CMAKE_SOURCE_DIR}/tests/${source}")
-		target_link_libraries(${name} PRIVATE bb_options bb_doctest ${ARGN})
+		target_link_libraries(${name} PRIVATE bb_options bb_doctest ${ARGN} Threads::Threads)
 		set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
 		target_compile_definitions(${name} PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_BIN_DIR="${CMAKE_BINARY_DIR}/bin")
 		add_test(NAME ${name} COMMAND ${name})
