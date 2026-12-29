@@ -70,7 +70,7 @@ bb run play assets/sounds/hello.wav
 bb run task load assets/tasks/morning.mrst
 ```
 
-[`tools/bb-sync.py`](tools/bb-sync.py) keeps that folder the same as one on your PC, and sends only what changed. It needs Python 3.8 or newer, and also runs on Windows.
+[`tools/bb-sync.py`](tools/bb-sync.py) keeps that folder the same as one on your PC, and sends only what changed. It needs Python 3.6 or newer, and also runs on Windows.
 
 1. Make a folder `.bb` in your home folder on the PC (`C:\Users\YOU\.bb`).
 2. On the Jetson, run `bb key add pc control`. Save the key in `.bb` as a text file called `key`, without an ending such as `.txt`.

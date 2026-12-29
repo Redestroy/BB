@@ -3,7 +3,7 @@
 
     python bb-sync.py FOLDER --to BB [--watch] [--delete]
 
-It needs Python 3.8 or newer and nothing else. The key and BB's certificate are the files `key` and `bb.crt` in the
+It needs Python 3.6 or newer and nothing else. The key and BB's certificate are the files `key` and `bb.crt` in the
 folder .bb of your home folder. software/network/README.md in the BB repository explains how to get them.
 """
 import argparse
@@ -44,7 +44,7 @@ class BB:
             self.key = data.decode("utf-16" if data[:2] == b"\xff\xfe" else "utf-8-sig", "replace").strip()
         except OSError as error:
             raise SyncError(f"cannot read the key: {error}") from None
-        if not self.key.isascii() or not self.key.isprintable() or " " in self.key or not self.key:
+        if not self.key or not all("!" <= c <= "~" for c in self.key):
             raise SyncError(f"{key_file} must hold only the key that 'bb key add' printed, saved as plain text")
         try:
             self.context = ssl.create_default_context(cafile=certificate)
@@ -113,7 +113,9 @@ def scan(folder):
                 info = os.stat(full)
             except OSError:
                 continue  # deleted a moment ago
-            found[os.path.relpath(full, folder).replace(os.sep, "/")] = (full, info.st_size, info.st_mtime_ns)
+            # Through bytes, because Python 3.6 reads names as ASCII where no language is set.
+            path = os.fsencode(os.path.relpath(full, folder)).decode("utf-8", "replace").replace(os.sep, "/")
+            found[path] = (full, info.st_size, info.st_mtime_ns)
     return found
 
 
@@ -126,7 +128,12 @@ def hash_file(full):
 
 
 def say(text, error=False):
-    print(time.strftime("%H:%M:%S ") + text, file=sys.stderr if error else sys.stdout, flush=True)
+    stream = sys.stderr if error else sys.stdout
+    if stream:  # pythonw has none
+        # A name can have letters that the console cannot show.
+        encoding = stream.encoding or "ascii"
+        text = text.encode(encoding, "replace").decode(encoding)
+        print(time.strftime("%H:%M:%S ") + text, file=stream, flush=True)
 
 
 def sync(bb, local, hashes, delete):
@@ -205,9 +212,6 @@ def main():
     parser.add_argument("--watch", action="store_true", help="keep running, and send each change")
     parser.add_argument("--delete", action="store_true", help="also delete files on BB that are not in the folder")
     options = parser.parse_args()
-    for stream in (sys.stdout, sys.stderr):
-        if stream:  # pythonw has none
-            stream.reconfigure(errors="replace")  # names that the console cannot show
     try:
         if not os.path.isdir(options.folder):
             raise SyncError(f"there is no folder {options.folder}")
