@@ -4,4 +4,6 @@
 @: MRS 0.1/
 
 D: D_H bb head.default 3 robot_type bb role head id 1 D_1/
-D_1: D_X jetson group.default 0/
+D_1: D_X jetson group.default 0 D_1/
+# Runs the BB commands in tasks (A_RUN).
+D_1: D_A commands commands.bb 0/

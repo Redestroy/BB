@@ -7,6 +7,8 @@
 
 #include <mrs/task/TaskFactory.h>
 
+#include "bb/Text.h"
+
 namespace bb {
 	namespace {
 		using MRS::Task::FailReason;
@@ -43,7 +45,9 @@ namespace bb {
 			return ids;
 		}
 
-		std::string Explain(FailReason reason) {
+		std::string Explain(FailReason reason, const std::string &error) {
+			if (reason == FailReason::ACTUATOR_FAILED && !error.empty())
+				return error;
 			switch (reason) {
 			case FailReason::NO_BEHAVIOUR:
 				return "its start condition is false, and BB has no behaviour that makes it true";
@@ -72,7 +76,11 @@ namespace bb {
 			return text;
 		}
 
-		std::string Describe(const MRS::Task::TaskAction &action) {
+		std::string Describe(const MRS::Task::TaskAction &action, const TaskCommands &commands) {
+			if (action.Code() == kRunAction) {
+				const std::string *line = commands.Find(static_cast<std::int64_t>(action.Action().arg));
+				return line ? CleanLine(*line) : action.Code();
+			}
 			if (action.Code() == "A_W")
 				return "wait " + Number(action.WaitSeconds()) + " s";
 			const auto info = MRS::Device::FindAction(action.Code());
@@ -170,7 +178,7 @@ namespace bb {
 		CheckNoSafetyBehaviour();
 		auto &controller = agent_.Head().Controller();
 		if (!active_.empty()) {
-			controller.CancelTask(active_, agent_.Head().Platform().Time());
+			agent_.Head().CancelTask(active_);
 			agent_.State().task.last_result = active_ + " stopped";
 			for (const auto &task : tasks_)
 				if (task->Id() == active_)
@@ -204,7 +212,7 @@ namespace bb {
 					if (it->second.state == MrsState::SUCCEEDED)
 						state = "succeeded";
 					else if (it->second.state == MrsState::FAILED)
-						state = "failed: " + Explain(it->second.reason);
+						state = "failed: " + Explain(it->second.reason, it->second.error);
 					else
 						state = paused ? "paused" : "running";
 				}
@@ -237,7 +245,7 @@ namespace bb {
 	void TaskRunner::OnTaskEvent(const MRS::Task::TaskEvent &event) {
 		if (event.task_id == kHoldId || event.behaviour || active_.empty())
 			return;
-		states_[event.task_id] = {event.state, event.reason};
+		states_[event.task_id] = {event.state, event.reason, agent_.StepCommands().Error()};
 		// A failure goes up from the subtask to the task, one event each.
 		if (event.state != MrsState::FAILED)
 			failed_at_.clear();
@@ -249,7 +257,8 @@ namespace bb {
 		if (event.state == MrsState::SUCCEEDED)
 			result = active_ + " succeeded";
 		else
-			result = active_ + " failed" + (failed_at_ == active_ ? "" : " at " + failed_at_) + ": " + Explain(event.reason);
+			result = active_ + " failed" + (failed_at_ == active_ ? "" : " at " + failed_at_) + ": " +
+			         Explain(event.reason, states_[active_].error);
 		active_.clear();
 		failed_at_.clear();
 	}
@@ -322,6 +331,6 @@ namespace bb {
 			return;
 		const int index = std::min(static_cast<int>(executor.TopIterator()), status.steps - 1);
 		status.step = index + 1;
-		status.action = Describe(actions[static_cast<std::size_t>(index)]);
+		status.action = Describe(actions[static_cast<std::size_t>(index)], agent_.StepCommands());
 	}
 } // namespace bb

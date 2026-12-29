@@ -20,7 +20,9 @@ namespace bb {
 		try {
 			const std::vector<std::string> words = SplitWords(line);
 			command = commands_.Find(words, call.args);
-			if (command)
+			if (command && source == Source::TASK && !command->in_tasks)
+				outcome = Result::Error("a task cannot use '" + command->name + "'");
+			else if (command)
 				outcome = command->run(call);
 			else if (!words.empty())
 				outcome = Result::Error("unknown command '" + words[0] + "'; 'help' lists the commands");

@@ -12,6 +12,7 @@ namespace bb {
 		class TaskModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
+				reader_ = std::make_unique<TaskReader>(agent.StepCommands());
 				runner_ = std::make_unique<TaskRunner>(agent);
 				CommandRegistry &commands = agent.Commands();
 				commands.Add({"task load", "FILE", "loads the MRS tasks in a file, in place of the ones before",
@@ -44,7 +45,7 @@ namespace bb {
 			Outcome Load(Agent &agent, const Call &call) {
 				if (call.args.size() != 1)
 					return Result::Error("usage: task load FILE");
-				TaskSet set = reader_.FromFile(agent.Path(call.args[0]));
+				TaskSet set = reader_->FromFile(agent.Path(call.args[0]));
 				const std::string count = Count(set.tasks.size());
 				runner_->Load(std::move(set));
 				return Result::Ok(count + " loaded");
@@ -56,7 +57,7 @@ namespace bb {
 				std::string text; // the words again as one line: MRS text needs no quotes or line breaks
 				for (const std::string &word : call.args)
 					text += (text.empty() ? "" : " ") + word;
-				TaskSet set = reader_.FromText(text, "added tasks");
+				TaskSet set = reader_->FromText(text, "added tasks");
 				const std::string count = Count(set.tasks.size());
 				runner_->Add(std::move(set));
 				return Result::Ok(count + " added");
@@ -86,7 +87,7 @@ namespace bb {
 				return Result::Ok();
 			}
 
-			TaskReader reader_; // before the runner, which holds its tasks
+			std::unique_ptr<TaskReader> reader_; // before the runner, which holds its tasks
 			std::unique_ptr<TaskRunner> runner_;
 		};
 	} // namespace

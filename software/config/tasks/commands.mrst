@@ -1,0 +1,26 @@
+# BB commands inside tasks (A_RUN). Needs a display; the programs are in commands.conf.
+# Format: agent/tasks/README.md.
+@: MRS 0.1/
+
+# Shows a message, runs a program, waits, and shows another message.
+T: T_A demo.1 1 0 C_1 C_2 A_1..5/
+C_1: C_N/
+C_2: C_N/
+A_1: A_RUN "show Checking the memory"/
+A_2: A_RUN "exec memory"/
+A_3: A_W 2/
+A_4: A_RUN "show 'Memory checked.\\nNext: the SD card.'"/
+A_5: A_N/
+
+# Fails when the program is not in commands.conf. The next task still runs.
+T: T_A demo.2 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_RUN "exec disk"/
+A_2: A_N/
+
+T: T_A demo.3 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_RUN "show Done"/
+A_2: A_N/

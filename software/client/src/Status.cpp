@@ -111,6 +111,8 @@ namespace bb {
 		                    .Add(t.last_result));
 		for (const std::string &label : t.path)
 			lines.push_back(Row("path").Add(label));
+		for (const std::string &line : s.task_output)
+			lines.push_back(Row("output").Add(line));
 		for (const DeviceStatus &d : s.devices)
 			lines.push_back(Row("device")
 			                    .Add(d.depth)
@@ -156,6 +158,8 @@ namespace bb {
 				t.last_result = f.Text();
 			} else if (f.Key() == "path") {
 				s.task.path.push_back(f.Text());
+			} else if (f.Key() == "output") {
+				s.task_output.push_back(f.Text());
 			} else if (f.Key() == "device") {
 				DeviceStatus d;
 				d.depth = f.Int();

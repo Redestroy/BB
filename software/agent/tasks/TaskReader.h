@@ -14,13 +14,19 @@ namespace bb {
 		std::vector<std::unique_ptr<MRS::Task::Task>> tasks;
 	};
 
+	class TaskCommands;
+
 	// Must outlive the tasks it made. Both functions throw std::runtime_error with a message for the user.
 	class TaskReader {
 	  public:
+		// `commands` gets the BB commands in the tasks.
+		explicit TaskReader(TaskCommands &commands) : commands_(commands) {}
+
 		TaskSet FromText(const std::string &text, const std::string &name) const;
 		TaskSet FromFile(const std::string &path) const;
 
 	  private:
+		TaskCommands &commands_;
 		MRS::Task::FunctionRegistry functions_; // tasks refer to it
 	};
 } // namespace bb

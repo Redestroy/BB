@@ -9,6 +9,7 @@
 #include "bb/HeadNode.h"
 #include "bb/Module.h"
 #include "bb/Status.h"
+#include "bb/TaskCommands.h"
 
 namespace bb {
 	class Agent {
@@ -22,6 +23,8 @@ namespace bb {
 		CommandRegistry &Commands() { return commands_; }
 		CommandRunner &Runner() { return runner_; }
 		HeadNode &Head() { return head_; }
+		// For whoever makes tasks from text: the commands in them.
+		TaskCommands &StepCommands() { return task_commands_; }
 		// The live status record. Status.h says which module writes what.
 		Status &State() { return status_; }
 
@@ -41,5 +44,6 @@ namespace bb {
 		HeadNode head_;
 		std::vector<std::unique_ptr<Module>> modules_;
 		CommandRunner runner_; // after modules_, so that jobs end before the module that made them
+		TaskCommands task_commands_;
 	};
 } // namespace bb

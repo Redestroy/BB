@@ -219,8 +219,9 @@ TEST_CASE("a job can end, start and cancel commands") {
 	};
 	std::uint64_t id = 0;
 	int ends = 0;
-	f.agent->Commands().Add(
-	    {"suicide", "", "", [&](const bb::Call &) -> bb::Outcome { return std::make_unique<Suicide>(*f.agent, id); }});
+	f.agent->Commands().Add({"suicide", "", "",
+	                         [&](const bb::Call &) -> bb::Outcome { return std::make_unique<Suicide>(*f.agent, id); }, false,
+	                         true});
 	id = f.agent->Runner().Run("suicide", bb::Source::TASK, {}, [&](const bb::Result &r) {
 		++ends;
 		CHECK(r.message == "cancelled");

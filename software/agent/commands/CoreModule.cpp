@@ -65,6 +65,12 @@ namespace bb {
 				for (std::size_t i = 0; i < s.task.path.size(); ++i)
 					task += (i ? " > " : ", ") + s.task.path[i];
 				call.print(task);
+				if (!s.task.action.empty())
+					call.print("step:    " + s.task.action);
+				if (!s.task.last_result.empty())
+					call.print("result:  " + s.task.last_result);
+				for (const std::string &line : s.task_output)
+					call.print("output:  " + line);
 				for (const std::string &line : s.running)
 					call.print("running: " + line);
 				if (!s.last_command.line.empty())

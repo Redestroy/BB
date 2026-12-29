@@ -15,7 +15,7 @@ software/build/bin/bb run help   # in another terminal, as the same user
 ```
 
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
-- MRS is not part of this repository. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
+- MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
 - `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent` and `share/bb/`.
 
 ## Folders
@@ -56,6 +56,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
 | [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
+| [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
 | [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
@@ -68,6 +69,7 @@ At startup, and with `scan`, BB looks at the USB, HDMI and camera ports and buil
 ```
 bb
   jetson
+    commands      (virtual)
     display       J4 HDMI, 1920x1080, default (virtual)
     hub           HUB USB 1-3, USB 2.0 Hub (virtual)
   external
@@ -78,6 +80,7 @@ bb
 ```
 
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
+- **`commands`** is not hardware. It takes the BB commands in tasks, as an MRS actuator.
 - **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
 - **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
 - **Unknown devices** are listed with their USB number. Serial numbers are never read.
@@ -102,7 +105,7 @@ void Setup(Agent& agent) override {
 
 A command that runs a program returns `StartProcess({{"aplay", file}})` instead of a result. `bb run` then waits for it, prints its output and gets its result. Ctrl-C stops it.
 
-A name can have several words, such as `task load`.
+A name can have several words, such as `task load`. A command that tasks may use too has `in_tasks` set.
 
 ### Where new work goes
 
