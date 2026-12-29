@@ -1,0 +1,28 @@
+# Shows BB's face from power-on, on text console 8. install.sh fills in @USER@ and @BB@.
+# The desktop (console 7) and the logins (1 to 6) stay as they are: Ctrl-Alt-F7, F1 and F8 switch between them.
+[Unit]
+Description=BB display
+Wants=bb-agent.service
+After=bb-agent.service systemd-user-sessions.service display-manager.service
+# bb-screen waits for the desktop. With this line nothing else that starts at power-on waits for bb-screen.
+After=multi-user.target
+StartLimitIntervalSec=0
+
+[Service]
+User=@USER@
+# Runs in a session of its own on the console, which gives it the keyboard and lets it switch off the text cursor.
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYPath=/dev/tty8
+TTYReset=yes
+# "+": as root, because only root may switch consoles. That is why bb-screen does not live in BB's own folder.
+ExecStartPre=+/usr/local/lib/bb/bb-screen show
+ExecStart=@BB@/bin/bb-display
+ExecStopPost=+/usr/local/lib/bb/bb-screen leave
+# Ctrl-Q ends it for good; after a failure, such as a monitor that is not connected yet, it tries again.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

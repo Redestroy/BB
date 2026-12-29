@@ -8,7 +8,7 @@ bb-display                                        # on the screen in display.con
 bb-display --screen 'file /tmp/bb.ppm 800x480'    # or into a picture file
 ```
 
-**On the Jetson's monitor**, start it on a text console: press Ctrl-Alt-F1, log in and run `bb-display` there. The desktop draws on the same screen, so the two cannot share it. Ctrl-Q ends the program, and Ctrl-Alt-F7 goes back to the desktop. Started over SSH it draws on the monitor too, but takes its keys from the SSH terminal. The user has to be in the group `video`.
+**On the Jetson's monitor**, start it on a text console: press Ctrl-Alt-F1, log in and run `bb-display` there. The desktop draws on the same screen, so the two cannot share it. Ctrl-Q ends the program, and Ctrl-Alt-F7 goes back to the desktop. Started over SSH it draws on the monitor too, but takes its keys from the SSH terminal. The user has to be in the group `video`. [`autostart/`](../autostart/README.md) starts it at power-on, on a console of its own.
 
 ## Display mode
 

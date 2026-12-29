@@ -1,0 +1,49 @@
+#!/bin/sh
+# Brings BB's console to the monitor, and gives the monitor back. bb-display.service runs it as root.
+set -u
+console=8
+retry=/run/bb-display.retry # there while the service starts again after a failure
+
+desktop_wanted() { systemctl is-active --quiet display-manager.service; }
+
+# A desktop that starts takes the monitor for itself, so BB has to come after its login screen or session.
+desktop_shown() {
+	session=$(loginctl show-seat seat0 -p ActiveSession --value 2>/dev/null)
+	[ -n "$session" ] || return 1
+	case $(loginctl show-session "$session" -p Type --value 2>/dev/null) in
+	x11 | wayland) return 0 ;;
+	esac
+	return 1
+}
+
+case ${1:-} in
+show)
+	# After a failure the monitor stays with whoever has it now.
+	if [ -e "$retry" ]; then
+		rm -f "$retry"
+		exit 0
+	fi
+	# Only while the Jetson starts: later on, the desktop is there already.
+	if desktop_wanted && [ "$(cut -d. -f1 /proc/uptime)" -lt 180 ]; then
+		tries=0
+		until desktop_shown || [ "$tries" -ge 45 ]; do
+			sleep 1
+			tries=$((tries + 1))
+		done
+		sleep 3
+	fi
+	chvt "$console"
+	;;
+leave)
+	if [ "${SERVICE_RESULT:-success}" != success ]; then
+		: >"$retry"
+	elif [ "$(cat /sys/class/tty/tty0/active)" = "tty$console" ]; then
+		if desktop_wanted; then chvt 7; else chvt 1; fi
+	fi
+	;;
+*)
+	echo "usage: bb-screen show|leave" >&2
+	exit 2
+	;;
+esac
+exit 0

@@ -47,3 +47,6 @@ add_subdirectory(display)
 add_subdirectory(tests)
 
 install(DIRECTORY config/ DESTINATION share/bb)
+# Not in share/bb, which is only what the agent reads.
+install(FILES autostart/bb-agent.service autostart/bb-display.service DESTINATION share/bb-autostart)
+install(PROGRAMS autostart/bb-screen autostart/install.sh DESTINATION share/bb-autostart)
