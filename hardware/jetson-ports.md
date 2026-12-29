@@ -14,7 +14,6 @@ When something is connected, change the status of the port or pin and fill in "U
 
 ## Still open
 
-- **Bluetooth adapter (later, if needed):** J9 stays a robot port with or without it. JB may use J13 instead, but NVIDIA lists only device and recovery mode for J13, and an adapter needs a host port. Test that before planning on it. Otherwise it needs J9 or a USB hub.
 - **Where the external supply enters the Jetson:** J2 (USB-C), or the 5 V pins of J6 (2 and 4). Never both at once. See [power supply](#power-supply).
 - **Power and ground pins** for the UART, PWM and microphone connectors.
 
@@ -40,9 +39,9 @@ One external 5 V supply feeds the Jetson, the internal display and the other int
 | J7 | 4-pin fan header | 5 V fans only. Not fitted on some units. See [pin table](#fan-header-j7) | Unused | |
 | J8 | Coin-cell socket | Optional | Unused | |
 | - | USB hub | On the board, between the Jetson module and J10. Linux: `1-3` | Internal | J10 |
-| J9 | USB 3.0 Type-A | Linux: `1-2`, and `2-1` for USB 3 devices. Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | External | Robot, fast communication |
+| J9 | USB 3.0 Type-A | Linux: `1-2`, and `2-1` for USB 3 devices. Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | External | Robot, fast communication. A Bluetooth adapter may go here on the robot's side |
 | J10 (upper) | USB 2.0 Type-A | Linux: `1-3.2`. Host only | External | Robot body status and commands, also scanned for the body's device tree |
-| J10 (lower) | USB 2.0 Type-A | Linux: `1-3.1`. Host only | External | Keyboard, or nothing connected |
+| J10 (lower) | USB 2.0 Type-A | Linux: `1-3.1`. Host only | External | Keyboard, a Bluetooth adapter in its place (such as for a Bluetooth keyboard), or nothing |
 | J11 | 8-pin button header | Optional alternative to J12. See [pin table](#optional-button-header-j11) | Unused | |
 | J12 | 12-pin button header | See [pin table](#button-header-j12) | Per pin | |
 | J13 | Micro-USB 2.0 | Device mode and recovery mode. Cannot power the board | Unused | |
