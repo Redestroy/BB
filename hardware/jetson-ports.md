@@ -34,12 +34,15 @@ These connections are planned, but the ports they could use stay marked as unuse
 | J6 | 40-pin header | See [pin table](#40-pin-header-j6) | Per pin | |
 | J7 | 4-pin fan header | 5 V fans only. Not fitted on some units. See [pin table](#fan-header-j7) | Unused | |
 | J8 | Coin-cell socket | Optional | Unused | |
-| J9 | USB 3.0 Type-A | Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | Unused | |
-| J10 (upper) | USB 2.0 Type-A | Host only | Unused | |
-| J10 (lower) | USB 2.0 Type-A | Host only | Unused | |
+| - | USB hub | On the board, between the Jetson module and J10. Linux: `1-3` | Internal | J10 |
+| J9 | USB 3.0 Type-A | Linux: `1-2`, and `2-1` for USB 3 devices. Host. Limited to 1 A. NVIDIA recommends it for a Wi-Fi or Bluetooth adapter | Unused | |
+| J10 (upper) | USB 2.0 Type-A | Linux: `1-3.2`. Host only | Unused | |
+| J10 (lower) | USB 2.0 Type-A | Linux: `1-3.1`. Host only | Unused | |
 | J11 | 8-pin button header | Optional alternative to J12. See [pin table](#optional-button-header-j11) | Unused | |
 | J12 | 12-pin button header | See [pin table](#button-header-j12) | Per pin | |
 | J13 | Micro-USB 2.0 | Device mode and recovery mode. Cannot power the board | Unused | |
+
+"Linux" is the port's address, as `bb run tree` shows it. Those of the USB 2 side were found by plugging a keyboard into each connector. `2-1` comes from NVIDIA's device tree on the board and has not been tried with a USB 3 device.
 
 The board has no CAN connector. A CAN link would need an adapter, such as USB to CAN.
 

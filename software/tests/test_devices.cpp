@@ -25,6 +25,7 @@ namespace {
 			fs::remove_all(root);
 			fs::create_directories(root);
 			fs::copy(std::string(BB_SOURCE_DIR) + "/config", config, fs::copy_options::recursive);
+			File("config/ports.txt", "J4 HDMI internal HDMI-A-1\nJ5 CSI unused csi-0\n"); // not the ports of BB's own board
 			setenv("BB_SCAN_ROOT", root.c_str(), 1);
 			setenv("HOME", "/home/bb", 1);
 			Usb("usb1", "1d6b", "0002", "Root hub", "09");
