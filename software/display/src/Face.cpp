@@ -52,6 +52,12 @@ namespace bb::display {
 		} else if (words[0] == "polygon" && n.size() >= 6 && n.size() % 2 == 0) {
 			for (std::size_t i = 0; i < n.size(); i += 2)
 				shape.points.push_back({n[i], n[i + 1]});
+		} else if (words[0] == "round" && n.size() >= 7 && n.size() % 2 == 1) {
+			shape.kind = Shape::Kind::ROUND;
+			shape.thickness = 2 * n[0];
+			for (std::size_t i = 1; i < n.size(); i += 2)
+				shape.points.push_back({n[i], n[i + 1]});
+			shape.points.push_back(shape.points[0]); // once around
 		} else if (words[0] == "line" && n.size() >= 5 && n.size() % 2 == 1) {
 			shape.kind = Shape::Kind::LINE;
 			shape.thickness = n[0];
@@ -202,9 +208,9 @@ namespace bb::display {
 				std::vector<PointF> points;
 				for (const PointF &point : shape.points)
 					points.push_back(place(point));
-				if (shape.kind == Shape::Kind::POLYGON)
+				if (shape.kind != Shape::Kind::LINE)
 					image.FillPolygon(points, shape.color);
-				else
+				if (shape.kind != Shape::Kind::POLYGON)
 					image.DrawStroke(points, shape.thickness * scale, shape.color);
 			}
 		}

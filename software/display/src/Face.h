@@ -27,7 +27,7 @@ namespace bb::display {
 			double x, y, width;
 		};
 		struct Shape {
-			enum class Kind { ELLIPSE, POLYGON, LINE } kind;
+			enum class Kind { ELLIPSE, POLYGON, LINE, ROUND } kind; // ROUND: a polygon and a line around it
 			Color color;
 			std::vector<PointF> points; // for an ellipse the middle and the radii
 			double thickness = 0;

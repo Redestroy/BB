@@ -15,101 +15,133 @@
 #   ellipse COLOR X Y RADIUS_X RADIUS_Y
 #   box COLOR X Y WIDTH HEIGHT
 #   polygon COLOR X Y X Y X Y ...
+#   round COLOR RADIUS X Y X Y X Y ...   a polygon with round corners; it reaches RADIUS beyond its points
 #   line COLOR THICKNESS X Y X Y ...
 #   curve COLOR THICKNESS X Y BEND_X BEND_Y X Y
 #
 # Several expressions apply at once and blend: `idle` always, on top of it those for BB's state, and on top of all the
-# one for a command. The lids are parts of their own, so tired eyes can still scan.
+# one for a command. An eye has three parts: the slot, whose shape also does the work of an eyebrow, the pupil, which moves
+# and changes shape, and the lid, which closes over both. So tired eyes can still scan.
 
 size 700 350
-part left 100 65 160
-part right 440 65 160
-part left.lid 100 65 160
-part right.lid 440 65 160
-part left.brow 100 0 160
-part right.brow 440 0 160
-part mouth 230 250 240
-part note 500 235 80
-part sweat 590 30 60
-part vein 315 20 70
+part left 135 10 160
+part right 405 10 160
+part left.pupil 135 10 160
+part right.pupil 405 10 160
+part left.lid 135 10 160
+part right.lid 405 10 160
+part mouth 230 240 240
+part note 500 225 80
+part sweat 560 25 60
+part vein 315 10 70
 
-# ---- Eyes
+# ---- Slots: the left eye, 92 wide in the middle of its part. The right eye uses the slanted ones mirrored
 
-frame eye.open
-ellipse face 80 80 70 78
-ellipse back 80 82 32 38
-ellipse face 68 66 11 12
+frame slot.open
+round face 46 80 56 80 144 80 144
 
-frame eye.left1
-ellipse face 80 80 70 78
-ellipse back 65 82 32 38
-ellipse face 53 66 11 12
+frame slot.serious
+round face 46 80 110 80 144 80 144
+round face 14 48 34 112 84 112 130 48 130
 
-frame eye.left2
-ellipse face 80 80 70 78
-ellipse back 50 82 30 38
-ellipse face 38 66 11 12
+frame slot.worried1
+round face 46 80 110 80 144 80 144
+round face 18 52 54 108 30 108 130 52 130
 
-frame eye.right1
-ellipse face 80 80 70 78
-ellipse back 95 82 32 38
-ellipse face 83 66 11 12
+frame slot.worried2
+round face 46 80 110 80 144 80 144
+round face 14 48 76 112 24 112 130 48 130
 
-frame eye.right2
-ellipse face 80 80 70 78
-ellipse back 110 82 30 38
-ellipse face 98 66 11 12
+frame slot.worried3a
+round face 46 80 110 80 144 80 144
+round face 12 46 86 114 14 114 130 46 130
 
-frame eye.zero
-ellipse face 80 80 52 74
-ellipse back 80 80 30 52
+frame slot.worried3b
+round face 46 83 110 83 144 83 144
+round face 12 49 88 117 16 117 130 49 130
 
-frame eye.one
-line face 22 48 44 84 17 84 143
-line face 22 48 143 120 143
+frame slot.tired
+round face 46 80 150 80 151 80 151
+round face 12 46 124 114 98 114 140 46 140
 
-frame eye.question
-curve face 22 36 48 38 14 80 14
-curve face 22 80 14 124 14 124 48
-curve face 22 124 48 124 70 98 82
-curve face 22 98 82 80 90 80 106
-ellipse face 80 142 14 14
+# ---- Pupils
 
-# ---- Lids, over the eyes
+frame pupil.open
+ellipse back 80 102 24 38
+ellipse face 72 85 8 8
+
+frame pupil.left1
+ellipse back 71 102 21 38
+ellipse face 64 85 7 8
+
+frame pupil.left2
+ellipse back 62 102 16 40
+ellipse face 56 84 5 9
+
+frame pupil.right1
+ellipse back 89 102 21 38
+ellipse face 82 85 7 8
+
+frame pupil.right2
+ellipse back 98 102 16 40
+ellipse face 92 84 5 9
+
+frame pupil.up
+ellipse back 80 72 24 28
+ellipse face 72 59 8 6
+
+frame pupil.wide
+ellipse back 80 104 29 44
+ellipse face 70 84 9 10
+
+frame pupil.slit
+ellipse back 80 108 10 34
+
+frame pupil.small
+ellipse back 80 108 15 20
+
+frame pupil.dot1
+ellipse back 79 110 9 10
+
+frame pupil.dot2
+ellipse back 82 108 9 10
+
+frame pupil.low
+ellipse back 80 148 24 20
+
+frame pupil.zero
+ellipse back 80 100 28 50
+ellipse face 80 100 13 34
+
+frame pupil.one
+line back 15 64 70 82 56 82 144
+line back 15 60 144 104 144
+
+frame pupil.question
+curve back 15 56 74 58 50 80 50
+curve back 15 80 50 104 50 104 74
+curve back 15 104 74 104 92 88 100
+curve back 15 88 100 80 105 80 118
+ellipse back 80 146 10 10
+
+# ---- Lids: they hide the slot and the pupil
+
+frame lid.open
+ellipse back 0 0 0 0
 
 frame lid.half
-box back 0 -5 160 75
-line face 12 12 70 148 70
+box back 20 0 120 200
+round face 34 68 90 92 90 92 126 68 126
+ellipse back 80 108 24 26
 
 frame lid.low
-box back 0 -5 160 110
-line face 12 18 105 142 105
+box back 20 0 120 200
+round face 16 50 112 110 112 110 124 50 124
+ellipse back 80 118 22 12
 
 frame lid.shut
-box back 0 -5 160 170
-curve face 14 14 92 80 126 146 92
-
-frame lid.serious
-polygon back 0 -5 160 -5 160 72 0 22
-line face 16 8 26 152 72
-
-frame lid.tired
-polygon back 0 -5 160 -5 160 48 0 88
-line face 12 10 86 150 52
-
-# ---- Brows
-
-frame brow.1
-line face 8 22 48 138 34
-
-frame brow.2
-curve face 13 14 50 80 42 142 14
-
-frame brow.3a
-curve face 16 14 50 80 42 142 10
-
-frame brow.3b
-curve face 16 18 52 84 44 146 12
+box back 20 0 120 200
+curve face 14 36 112 80 142 124 112
 
 # ---- Mouths
 
@@ -187,41 +219,54 @@ curve face 8 46 64 44 44 64 44
 
 # ---- Animations
 
-animation eye.idle
-eye.open 6500
-eye.left1 60
-eye.left2 900
-eye.left1 60
-eye.open 700
-eye.right1 60
-eye.right2 900
-eye.right1 60
-eye.open 5200
+animation pupil.idle
+pupil.open 3000
+pupil.wide 1200
+pupil.open 2300
+pupil.left1 60
+pupil.left2 900
+pupil.left1 60
+pupil.open 700
+pupil.right1 60
+pupil.right2 900
+pupil.right1 60
+pupil.open 2600
+pupil.up 800
+pupil.open 1800
 
-animation eye.scan
-eye.left2 350
-eye.left1 90
-eye.open 90
-eye.right1 90
-eye.right2 350
-eye.right1 90
-eye.open 90
-eye.left1 90
+animation pupil.scan
+pupil.left2 350
+pupil.left1 90
+pupil.open 90
+pupil.right1 90
+pupil.right2 350
+pupil.right1 90
+pupil.open 90
+pupil.left1 90
 
-animation eye.binary1
-eye.zero 250
-eye.one 500
-eye.zero 250
-eye.one 250
+animation pupil.binary1
+pupil.zero 250
+pupil.one 500
+pupil.zero 250
+pupil.one 250
 
-animation eye.binary2
-eye.one 250
-eye.zero 250
-eye.one 250
-eye.zero 500
+animation pupil.binary2
+pupil.one 250
+pupil.zero 250
+pupil.one 250
+pupil.zero 500
 
-frame lid.open
-ellipse back 0 0 0 0
+animation pupil.focus
+pupil.small 180
+pupil.slit 0
+
+animation pupil.shiver
+pupil.dot1 80
+pupil.dot2 80
+
+animation slot.worried3
+slot.worried3a 80
+slot.worried3b 80
 
 animation lid.idle
 lid.open 2800
@@ -243,14 +288,10 @@ lid.half 200
 lid.open 1200
 
 animation lid.sleepy
-lid.tired 2500
+lid.open 2500
 lid.shut 700
-lid.tired 1800
+lid.open 1800
 lid.shut 1100
-
-animation brow.3
-brow.3a 80
-brow.3b 80
 
 animation mouth.whistle
 mouth.whistle1 350
@@ -274,8 +315,10 @@ drop5 200
 # ---- Expressions
 
 expression idle
-left eye.idle
-right eye.idle
+left slot.open
+right slot.open
+left.pupil pupil.idle
+right.pupil pupil.idle
 left.lid lid.idle
 right.lid lid.idle
 mouth mouth.smile
@@ -285,54 +328,69 @@ mouth mouth.whistle
 note note
 
 expression binary
-left eye.binary1
-right eye.binary2
+left slot.open
+right slot.open
+left.pupil pupil.binary1
+right.pupil pupil.binary2
 left.lid none
 right.lid none
 
 expression question
-right eye.question
+right slot.open
+right.pupil pupil.question
 right.lid none
 
 expression serious
-left.lid lid.serious
-right.lid lid.serious mirrored
-left eye.open
-right eye.open
+left slot.serious
+right slot.serious mirrored
+left.pupil pupil.focus
+right.pupil pupil.focus
+left.lid none
+right.lid none
 mouth mouth.flat
 
 expression scan
-left eye.scan
-right eye.scan
+left.pupil pupil.scan
+right.pupil pupil.scan
 
 expression blink
 left.lid lid.slow
 right.lid lid.slow
 
 expression cold
+left.pupil pupil.small
+right.pupil pupil.small
 mouth mouth.chill
 
 expression hot
 sweat drop
 
 expression stress1
-left.brow brow.1
-right.brow brow.1 mirrored
+left slot.worried1
+right slot.worried1 mirrored
 
 expression stress2
-left.brow brow.2
-right.brow brow.2 mirrored
+left slot.worried2
+right slot.worried2 mirrored
+left.pupil pupil.small
+right.pupil pupil.small
 mouth mouth.uneasy
 
 expression stress3
-left.brow brow.3
-right.brow brow.3 mirrored
+left slot.worried3
+right slot.worried3 mirrored
+left.pupil pupil.shiver
+right.pupil pupil.shiver
 mouth mouth.grit
 vein vein
 
 expression tired
+left slot.tired
+right slot.tired mirrored
+left.pupil pupil.low
+right.pupil pupil.low
 left.lid lid.sleepy
-right.lid lid.sleepy mirrored
+right.lid lid.sleepy
 
 expression asleep
 left.lid lid.shut

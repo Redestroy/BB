@@ -249,7 +249,7 @@ TEST_CASE("faces are made of parts with animations") {
 
 	for (const std::string bad : {"", "size 4 1", "size 4 1\nframe f", "frame f\nx\n", "animation a\nf 10\n", "jump",
 	                              "size 4 1\nexpression idle\nnose f\n", "frame f\nbox red 0 0 1 1\n",
-	                              "frame f\nline face 3 1 1 2\n", "frame f\nellipse face 1 1 nan 1\n"})
+	                              "frame f\nline face 3 1 1 2\n", "frame f\nellipse face 1 1 nan 1\n", "frame f\nround face 2 1 1 2 2\n"})
 		CHECK_THROWS_AS(Face(bad, kWhite, kBlack), std::runtime_error);
 }
 

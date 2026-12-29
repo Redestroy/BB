@@ -31,7 +31,7 @@ In **command line mode** the whole screen is a terminal for BB's commands. Page 
 
 ## The face
 
-An expression sets some parts of the face, such as the eyes, the lids or the mouth. Several blend: `idle` is always there, BB's state goes on top of it, and the last command on top of that. So a hot BB sweats while it scans, and a command wins where both want the same part.
+An expression sets some parts of the face, such as the mouth or the pupils. An eye is a rounded slot, whose shape also shows what eyebrows would, with a pupil that moves and changes shape. Several blend: `idle` is always there, BB's state goes on top of it, and the last command on top of that. So a hot BB sweats while it scans, and a command wins where both want the same part.
 
 | Reason | Expression |
 | --- | --- |
