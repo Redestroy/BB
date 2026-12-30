@@ -3,7 +3,8 @@
 // answer from its output. Both are lines of tab-separated fields, so the agent needs no JSON.
 //
 //   text <text>                                                        what the person said
-//   command <name> <usage> <help>                                      one the model may choose; one line each
+//   command <name> <usage> <help>                                      one the model may choose; one line each. Without
+//                                                                      any, the text is a question to answer in words
 //   names <command> <WORD> <name> ...                                  what can stand for a word in its usage
 //   private <command> <WORD> <name> ...                                the same, but only for backends that are `private`
 //   backend <name> <openai|claude> <url> <model> <effort> <timeout in s> <private|cloud> <key file> <price in> <price out>
@@ -16,6 +17,7 @@
 //   used <backend> <model> <in> <out>     the one that did, and its tokens
 //   kind commands|question|unclear
 //   run <command line>                    for `commands`, one line each, in order
+//   answer <line>                         for a question, instead of `kind`
 #include <iosfwd>
 #include <string>
 #include <vector>

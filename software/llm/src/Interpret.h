@@ -1,5 +1,5 @@
 #pragma once
-// Turns text into BB commands with the first backend that gives a usable answer.
+// Turns text into BB commands, or answers a question, with the first backend that gives a usable answer.
 #include <iosfwd>
 
 #include "Backend.h"
@@ -7,6 +7,8 @@
 namespace bb::llm {
 	inline constexpr std::size_t kMaxCommands = 5;
 
+	// For a question, which is a request without commands.
+	Prompt MakeQuestion(const Request &request);
 	// What the model is told, with the private names only when `with_private` is set.
 	Prompt MakePrompt(const Request &request, bool with_private);
 	// The same as JSON, for trying it out on a model.

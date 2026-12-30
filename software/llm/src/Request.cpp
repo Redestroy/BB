@@ -48,8 +48,8 @@ namespace bb::llm {
 			else
 				throw std::runtime_error("cannot read the line '" + kind + "'");
 		}
-		if (request.text.empty() || request.commands.empty() || request.backends.empty())
-			throw std::runtime_error("a request needs a text, commands and a backend");
+		if (request.text.empty() || request.backends.empty())
+			throw std::runtime_error("a request needs a text and a backend");
 		return request;
 	}
 } // namespace bb::llm

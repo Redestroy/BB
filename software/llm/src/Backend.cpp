@@ -49,10 +49,11 @@ namespace bb::llm {
 			    {"temperature", 0},
 			    {"max_tokens", prompt.max_tokens},
 			    {"messages", {{{"role", "system"}, {"content", prompt.system}}, {{"role", "user"}, {"content", prompt.text}}}},
-			    {"response_format",
-			     {{"type", "json_schema"},
-			      {"json_schema", {{"name", "bb"}, {"strict", true}, {"schema", Json::parse(prompt.schema)}}}}},
 			};
+			if (!prompt.schema.empty())
+				body["response_format"] = {
+				    {"type", "json_schema"},
+				    {"json_schema", {{"name", "bb"}, {"strict", true}, {"schema", Json::parse(prompt.schema)}}}};
 			if (!backend.effort.empty())
 				body["reasoning_effort"] = backend.effort;
 			return Text(body);
@@ -60,14 +61,17 @@ namespace bb::llm {
 
 		// Claude's own interface. It takes no temperature.
 		std::string ClaudeBody(const BackendInfo &backend, const Prompt &prompt) {
-			Json output = {{"format", {{"type", "json_schema"}, {"schema", Json::parse(prompt.schema)}}}};
+			Json output = Json::object();
+			if (!prompt.schema.empty())
+				output["format"] = {{"type", "json_schema"}, {"schema", Json::parse(prompt.schema)}};
 			if (!backend.effort.empty() && backend.effort != "none")
 				output["effort"] = backend.effort;
 			Json body = {{"model", backend.model},
 			             {"max_tokens", prompt.max_tokens},
 			             {"system", prompt.system},
-			             {"messages", Json::array({{{"role", "user"}, {"content", prompt.text}}})},
-			             {"output_config", output}};
+			             {"messages", Json::array({{{"role", "user"}, {"content", prompt.text}}})}};
+			if (!output.empty())
+				body["output_config"] = output;
 			if (backend.effort == "none")
 				body["thinking"] = {{"type", "disabled"}};
 			return Text(body);
@@ -83,9 +87,8 @@ namespace bb::llm {
 				    std::max(usage.value("completion_tokens", 0L), usage.value("total_tokens", 0L) - answer.tokens_in);
 			}
 			const Json &choice = reply.at("choices").at(0);
-			if (choice.contains("finish_reason") && choice["finish_reason"] == "length")
-				answer.problem = "the answer was too long";
-			else if (const Json &message = choice.at("message"); message.contains("content") && message["content"].is_string())
+			answer.cut = choice.contains("finish_reason") && choice["finish_reason"] == "length";
+			if (const Json &message = choice.at("message"); message.contains("content") && message["content"].is_string())
 				answer.text = message["content"].get<std::string>();
 			else
 				answer.problem = "it declined to answer";
@@ -99,9 +102,8 @@ namespace bb::llm {
 				answer.tokens_out = reply["usage"].value("output_tokens", 0L);
 			}
 			const std::string reason = reply.at("stop_reason").get<std::string>();
-			if (reason == "max_tokens")
-				answer.problem = "the answer was too long";
-			else if (reason != "end_turn")
+			answer.cut = reason == "max_tokens";
+			if (!answer.cut && reason != "end_turn")
 				answer.problem = "it declined to answer (" + reason + ")";
 			for (const Json &block : reply.at("content")) // thinking can come before the text
 				if (block.at("type") == "text")

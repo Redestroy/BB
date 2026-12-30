@@ -20,12 +20,24 @@ namespace bb {
 		std::optional<llm::Price> price;
 	};
 
+	// When a question is complex. Each sign that it has gives a point, a very long one gives two.
+	struct Complexity {
+		int points = 2;                       // that make it complex
+		int longer = 400, much_longer = 1500; // characters
+		int sentences = 3;
+		std::vector<std::string> words; // or phrases, in lower case
+		int Score(const std::string &text) const;
+	};
+
 	struct LlmConfig {
 		enum class Level { RUN, ASK };
 		std::map<std::string, LlmBackend> backends;
-		llm::Limits limits;                     // for each backend with a price
-		std::vector<std::string> command_route; // the backends for `do`, in the order they are tried
-		std::map<std::string, Level> commands;  // what a model may choose; any other command it may not
+		llm::Limits limits; // for each backend with a price
+		// The backends for each kind of request, in the order they are tried: `command` for `do`, `question` for `ask`, and
+		// `complex` for a question that scores as such.
+		std::map<std::string, std::vector<std::string>> routes;
+		Complexity complexity;
+		std::map<std::string, Level> commands; // what a model may choose; any other command it may not
 	};
 
 	// Read again for every request. Throws std::runtime_error, with the file and line of a mistake.

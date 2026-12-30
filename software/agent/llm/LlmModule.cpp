@@ -1,4 +1,5 @@
-// do: plain text that a language model turns into commands; yes: permission for those that need it.
+// do: plain text that a language model turns into commands; yes: permission for those that need it; ask: a question that a
+// language model answers in words; llm ...: which model is used, and what they cost.
 //
 // The model only proposes. Which commands it may use is in llm.conf, and this module checks each one again before it runs
 // it. What the commands print goes to whoever asked, never to the model.
@@ -6,8 +7,10 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <locale>
 #include <map>
@@ -29,10 +32,11 @@ namespace bb {
 	namespace {
 		namespace fs = std::filesystem;
 		using Clock = std::chrono::steady_clock;
-		constexpr std::size_t kMaxInput = 2000;   // bytes of text in one `do`
-		constexpr std::size_t kMaxCommands = 5;   // that one text can become
-		constexpr std::size_t kMaxNames = 100;    // of one kind, for the model
-		constexpr std::chrono::seconds kHold{60}; // how long `yes` is possible
+		constexpr std::size_t kMaxInput = 2000;    // bytes of text in one `do`
+		constexpr std::size_t kMaxQuestion = 8000; // and in one `ask`
+		constexpr std::size_t kMaxCommands = 5;    // that one text can become
+		constexpr std::size_t kMaxNames = 100;     // of one kind, for the model
+		constexpr std::chrono::seconds kHold{60};  // how long `yes` is possible
 
 		// bb-llm, next to the program that runs. $BB_LLM is for the tests.
 		std::string Helper() {
@@ -99,7 +103,63 @@ namespace bb {
 			return names;
 		}
 
-		std::string MakeRequest(Agent &agent, const LlmConfig &config, const std::string &text) {
+		using Route = std::vector<std::string>;
+
+		// The last lines of every request.
+		std::string Backends(const LlmConfig &config, const Route &route) {
+			std::string request;
+			for (const std::string &name : route) {
+				const LlmBackend &backend = config.backends.at(name);
+				const llm::Price price = backend.price.value_or(llm::Price{});
+				std::ostringstream line;
+				line.imbue(std::locale::classic());
+				line << "backend\t" << Field(name) << "\t" << (backend.claude ? "claude" : "openai") << "\t" << Field(backend.url)
+				     << "\t" << Field(backend.model) << "\t" << Field(backend.effort) << "\t" << backend.timeout << "\t"
+				     << (backend.is_private ? "private" : "cloud") << "\t" << Field(backend.key_file) << "\t" << price.in << "\t"
+				     << price.out << "\n";
+				request += line.str();
+			}
+			std::ostringstream limits;
+			limits.imbue(std::locale::classic());
+			limits << "limits\t" << config.limits.day << "\t" << config.limits.month << "\t" << config.limits.minute << "\n";
+			request += limits.str();
+			return request;
+		}
+
+		// Starts bb-llm.
+		std::unique_ptr<Job> StartHelper(const LlmConfig &config, const Route &route, const std::string &request) {
+			double timeout = 5;
+			for (const std::string &name : route)
+				timeout += config.backends.at(name).timeout + 5;
+			return StartProcess({{Helper()}, "", timeout, request});
+		}
+
+		// What bb-llm says, for every kind of request.
+		struct Reply {
+			std::string kind, used, failed, other;
+			std::vector<std::string> lines; // commands, or an answer in words
+
+			void Take(const std::string &line) {
+				const std::vector<std::string> fields = Fields(line);
+				if (fields[0] == "failed" && fields.size() == 3)
+					failed += (failed.empty() ? "" : "; ") + fields[1] + ": " + fields[2];
+				else if (fields[0] == "kind" && fields.size() == 2)
+					kind = fields[1];
+				else if ((fields[0] == "run" || fields[0] == "answer") && fields.size() == 2)
+					lines.push_back(fields[1]);
+				else if (fields[0] == "used" && fields.size() == 5)
+					used = fields[1];
+				else if (other.empty())
+					other = line;
+			}
+			// Why there is none.
+			Result Problem(const Result &ended) const {
+				return Result::Error(!failed.empty() ? "no language model answered: " + failed
+				                                     : "bb-llm failed: " + (other.empty() ? ended.message : other));
+			}
+		};
+
+		std::string MakeRequest(Agent &agent, const LlmConfig &config, const Route &route, const std::string &text) {
 			const CommandConfig settings = ReadCommandConfig(agent);
 			std::string request = "text\t" + Field(text) + "\n";
 			for (const auto &[name, level] : config.commands) {
@@ -131,22 +191,7 @@ namespace bb {
 				add("private", "show", "DISPLAY", displays);
 			if (const auto speakers = Devices<SpeakerNode>(agent); speakers.size() > 1)
 				add("private", "play", "SPEAKER", speakers);
-			for (const std::string &name : config.command_route) {
-				const LlmBackend &backend = config.backends.at(name);
-				const llm::Price price = backend.price.value_or(llm::Price{});
-				std::ostringstream line;
-				line.imbue(std::locale::classic());
-				line << "backend\t" << Field(name) << "\t" << (backend.claude ? "claude" : "openai") << "\t" << Field(backend.url)
-				     << "\t" << Field(backend.model) << "\t" << Field(backend.effort) << "\t" << backend.timeout << "\t"
-				     << (backend.is_private ? "private" : "cloud") << "\t" << Field(backend.key_file) << "\t" << price.in << "\t"
-				     << price.out << "\n";
-				request += line.str();
-			}
-			std::ostringstream limits;
-			limits.imbue(std::locale::classic());
-			limits << "limits\t" << config.limits.day << "\t" << config.limits.month << "\t" << config.limits.minute << "\n";
-			request += limits.str();
-			return request;
+			return request + Backends(config, route);
 		}
 
 		// Commands that wait for `yes`.
@@ -206,32 +251,26 @@ namespace bb {
 			DoJob(Agent &agent, HeldBySource &held, LlmConfig config, Source source, bool network)
 			    : agent_(agent), held_(held), config_(std::move(config)), source_(source), network_(network) {}
 
-			void Ask(const std::string &text) {
-				double timeout = 5;
-				for (const std::string &name : config_.command_route)
-					timeout += config_.backends.at(name).timeout + 5;
-				helper_ = StartProcess({{Helper()}, "", timeout, MakeRequest(agent_, config_, text)});
+			void Ask(const Route &route, const std::string &text) {
+				helper_ = StartHelper(config_, route, MakeRequest(agent_, config_, route, text));
 			}
 			void Use(std::vector<std::string> lines) {
-				kind_ = "commands";
-				lines_ = std::move(lines);
+				reply_.kind = "commands";
+				reply_.lines = std::move(lines);
 			}
 
 			std::optional<Result> Poll(const Print &print) override {
 				if (helper_) {
-					const std::optional<Result> ended = helper_->Poll([this](const std::string &line) { Take(line); });
+					const std::optional<Result> ended = helper_->Poll([this](const std::string &line) { reply_.Take(line); });
 					if (!ended)
 						return std::nullopt;
 					helper_.reset();
 					if (!ended->ok)
-						return Result::Error(!failed_.empty() ? "no language model answered: " + failed_
-						                                      : "bb-llm failed: " + (other_.empty() ? ended->message : other_));
+						return reply_.Problem(*ended);
+					if (!reply_.failed.empty())
+						print(reply_.failed + "; used " + reply_.used);
 				}
 				if (!series_) {
-					if (!failed_.empty()) {
-						print(failed_ + "; used " + used_);
-						failed_.clear();
-					}
 					if (const std::optional<Result> result = Decide(print))
 						return result;
 				}
@@ -239,29 +278,15 @@ namespace bb {
 			}
 
 		  private:
-			void Take(const std::string &line) {
-				const std::vector<std::string> fields = Fields(line);
-				if (fields[0] == "failed" && fields.size() == 3)
-					failed_ += (failed_.empty() ? "" : "; ") + fields[1] + ": " + fields[2];
-				else if (fields[0] == "kind" && fields.size() == 2)
-					kind_ = fields[1];
-				else if (fields[0] == "run" && fields.size() == 2)
-					lines_.push_back(fields[1]);
-				else if (fields[0] == "used" && fields.size() == 5)
-					used_ = fields[1];
-				else if (other_.empty())
-					other_ = line;
-			}
-
 			std::optional<Result> Decide(const Print &print) {
-				if (kind_ == "question")
-					return Result::Error("that is a question, not a command; BB cannot answer questions yet");
-				if (kind_ != "commands")
+				if (reply_.kind == "question")
+					return Result::Error("that is a question, not a command; 'ask' answers those");
+				if (reply_.kind != "commands")
 					return Result::Error("not sure what to do; nothing was run. 'help' lists what BB can do");
-				if (lines_.empty() || lines_.size() > kMaxCommands)
+				if (reply_.lines.empty() || reply_.lines.size() > kMaxCommands)
 					return Result::Error("the language model gave no usable answer; nothing was run");
 				bool ask = false;
-				for (const std::string &line : lines_) {
+				for (const std::string &line : reply_.lines) {
 					std::vector<std::string> args;
 					const Command *command = agent_.Commands().Find(SplitWords(line), args);
 					const auto level = command ? config_.commands.find(command->name) : config_.commands.end();
@@ -270,14 +295,14 @@ namespace bb {
 					ask |= level->second == LlmConfig::Level::ASK;
 				}
 				if (!ask) {
-					series_ = std::make_unique<Series>(agent_, lines_, network_);
+					series_ = std::make_unique<Series>(agent_, reply_.lines, network_);
 					return std::nullopt;
 				}
-				for (const std::string &line : lines_)
+				for (const std::string &line : reply_.lines)
 					print("? " + line);
-				held_[source_] = {lines_, network_, agent_.Runner().Count(source_), Clock::now() + kHold};
+				held_[source_] = {reply_.lines, network_, agent_.Runner().Count(source_), Clock::now() + kHold};
 				return Result::Ok("nothing has run yet; 'yes' within " + std::to_string(kHold.count()) + " s runs " +
-				                  (lines_.size() == 1 ? "it" : "them"));
+				                  (reply_.lines.size() == 1 ? "it" : "them"));
 			}
 
 			Agent &agent_;
@@ -287,17 +312,118 @@ namespace bb {
 			const bool network_;
 			std::unique_ptr<Job> helper_;
 			std::unique_ptr<Series> series_;
-			std::string kind_, used_, failed_, other_;
-			std::vector<std::string> lines_;
+			Reply reply_;
 		};
+
+		// Prints the answer to a question, and shows it on the display.
+		class AskJob : public Job {
+		  public:
+			AskJob(Agent &agent, std::unique_ptr<Job> helper) : agent_(agent), helper_(std::move(helper)) {}
+
+			std::optional<Result> Poll(const Print &print) override {
+				const std::optional<Result> ended = helper_->Poll([this](const std::string &line) { reply_.Take(line); });
+				if (!ended)
+					return std::nullopt;
+				if (!ended->ok)
+					return reply_.Problem(*ended);
+				if (!reply_.failed.empty())
+					print(reply_.failed);
+				std::string text;
+				for (const std::string &line : reply_.lines) {
+					print(line);
+					text += (text.empty() ? "" : "\n") + line;
+				}
+				try {
+					FindDevice<DisplayNode>(agent_.Head()).ShowText(text);
+				} catch (const std::exception &) {
+					// Without a display, the printed answer is all there is.
+				}
+				return Result::Ok("answered by " + reply_.used);
+			}
+
+		  private:
+			Agent &agent_;
+			std::unique_ptr<Job> helper_;
+			Reply reply_;
+		};
+
+		// The models that `llm use` picked, by kind of request. In a file, so that they stay after a restart.
+		std::string ChoiceFile() {
+			return llm::UsageFolder() + "/llm-use.txt";
+		}
+
+		std::map<std::string, std::string> ReadChoices() {
+			std::map<std::string, std::string> choices;
+			std::ifstream file(ChoiceFile());
+			for (std::string kind, name; file >> kind >> name;)
+				choices[kind] = name;
+			return choices;
+		}
+
+		void WriteChoices(const std::map<std::string, std::string> &choices) {
+			fs::create_directories(llm::UsageFolder());
+			const std::string path = ChoiceFile(), fresh = path + ".new";
+			std::ofstream file(fresh);
+			for (const auto &[kind, name] : choices)
+				file << kind << " " << name << "\n";
+			file.close();
+			if (!file)
+				throw std::runtime_error("cannot write " + fresh);
+			fs::rename(fresh, path);
+		}
+
+		// The backends for a kind of request: the one that `llm use` picked, then the others from llm.conf.
+		Route RouteFor(const LlmConfig &config, const std::string &kind) {
+			Route route = config.routes.at(kind);
+			const std::map<std::string, std::string> choices = ReadChoices();
+			if (const auto choice = choices.find(kind); choice != choices.end() && config.backends.count(choice->second)) {
+				route.erase(std::remove(route.begin(), route.end(), choice->second), route.end());
+				route.insert(route.begin(), choice->second);
+			}
+			return route;
+		}
+
+		std::string BackendNames(const LlmConfig &config) {
+			std::string names;
+			for (const auto &entry : config.backends)
+				names += (names.empty() ? "" : ", ") + entry.first;
+			return names;
+		}
+
+		// The text of `do` or `ask`. "--model NAME" at its start goes to `model`.
+		std::string TakeText(const Call &call, std::string &model) {
+			std::string text;
+			for (const std::string &word : call.args)
+				text += (text.empty() ? "" : " ") + word;
+			const char *const space = " \t";
+			text.erase(0, std::min(text.find_first_not_of(space), text.size()));
+			const std::string option = "--model";
+			if (text.compare(0, option.size(), option) != 0 ||
+			    (text.size() > option.size() && !std::strchr(space, text[option.size()])))
+				return text;
+			std::istringstream words(text.substr(option.size()));
+			words >> model;
+			if (model.empty())
+				throw std::runtime_error("--model needs the name of a backend; 'llm use' lists them");
+			std::getline(words >> std::ws, text);
+			return words ? text : "";
+		}
 
 		class LlmModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
-				Command command{"do", "TEXT", "does what a text in plain words asks for, with a language model",
+				Command command{"do", "[--model NAME] TEXT", "does what a text in plain words asks for, with a language model",
 				                [this, &agent](const Call &call) { return Do(agent, call); }};
 				command.free_text = true;
 				agent.Commands().Add(command);
+				command.name = "ask";
+				command.help = "answers a question, with a language model";
+				command.run = [&agent](const Call &call) { return Ask(agent, call); };
+				agent.Commands().Add(command);
+				agent.Commands().Add(
+				    {"llm use", "[command|question|complex NAME]",
+				     "picks the language model for a kind of request, or 'default'; without arguments, lists them",
+				     [&agent](const Call &call) { return Use(agent, call); }});
 				agent.Commands().Add({"yes", "", "runs what the last 'do' asked permission for",
 				                      [this, &agent](const Call &call) { return Yes(agent, call); }});
 				agent.Commands().Add({"llm usage", "", "shows what the language models were used for today and this month",
@@ -339,20 +465,69 @@ namespace bb {
 				return Result::Ok("costs are estimates; the provider's page has the exact ones");
 			}
 
+			static Outcome Use(Agent &agent, const Call &call) {
+				const LlmConfig config = ReadLlmConfig(agent);
+				std::map<std::string, std::string> choices = ReadChoices();
+				if (call.args.empty()) {
+					for (const auto &[kind, route] : config.routes) {
+						std::string line = kind + ":" + std::string(10 - kind.size(), ' ');
+						for (const std::string &name : RouteFor(config, kind))
+							line += name + (name == RouteFor(config, kind).back() ? "" : ", then ");
+						call.print(line + (choices.count(kind) ? "  (picked with 'llm use')" : ""));
+					}
+					return Result::Ok("there is " + BackendNames(config));
+				}
+				if (call.args.size() != 2 || !config.routes.count(call.args[0]))
+					return Result::Error("usage: llm use command|question|complex NAME; NAME can be 'default'");
+				if (call.args[1] == "default")
+					choices.erase(call.args[0]);
+				else if (config.backends.count(call.args[1]))
+					choices[call.args[0]] = call.args[1];
+				else
+					return Result::Error("no language model '" + call.args[1] + "'; there is " + BackendNames(config));
+				WriteChoices(choices);
+				return Result::Ok();
+			}
+
+			// Only the backend that was asked for, or those for this kind of request.
+			static Route Pick(const LlmConfig &config, const std::string &model, const std::string &kind) {
+				if (model.empty())
+					return RouteFor(config, kind);
+				if (!config.backends.count(model))
+					throw std::runtime_error("no language model '" + model + "'; there is " + BackendNames(config));
+				return {model};
+			}
+
+			static Outcome Ask(Agent &agent, const Call &call) {
+				std::string model;
+				const std::string text = TakeText(call, model);
+				if (text.empty())
+					return Result::Error("usage: ask [--model NAME] TEXT, for example: ask why is the sky blue?");
+				if (text.size() > kMaxQuestion)
+					return Result::Error("the text is longer than " + std::to_string(kMaxQuestion) + " characters");
+				const LlmConfig config = ReadLlmConfig(agent);
+				// A model that was picked for questions is for all of them.
+				const bool complex =
+				    !ReadChoices().count("question") && config.complexity.Score(text) >= config.complexity.points;
+				const Route route = Pick(config, model, complex ? "complex" : "question");
+				return std::make_unique<AskJob>(
+				    agent, StartHelper(config, route, "text\t" + Field(text) + "\n" + Backends(config, route)));
+			}
+
 			Outcome Do(Agent &agent, const Call &call) {
-				std::string text;
-				for (const std::string &word : call.args)
-					text += (text.empty() ? "" : " ") + word;
-				if (text.find_first_not_of(" \t") == std::string::npos)
-					return Result::Error("usage: do TEXT, for example: do say hello on the display");
+				std::string model;
+				const std::string text = TakeText(call, model);
+				if (text.empty())
+					return Result::Error("usage: do [--model NAME] TEXT, for example: do say hello on the display");
 				if (text.size() > kMaxInput)
 					return Result::Error("the text is longer than " + std::to_string(kMaxInput) + " characters");
 				held_.erase(call.source);
 				LlmConfig config = ReadLlmConfig(agent);
+				const Route route = Pick(config, model, "command");
 				const std::string exact = ExactCommand(agent, config, text);
 				auto job = std::make_unique<DoJob>(agent, held_, std::move(config), call.source, call.network);
 				if (exact.empty())
-					job->Ask(text);
+					job->Ask(route, text);
 				else
 					job->Use({exact});
 				return job;
