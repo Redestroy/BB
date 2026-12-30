@@ -69,7 +69,8 @@ namespace bb {
 
 			void Rebuild(Agent &agent, std::vector<Part> parts) {
 				waiting_ = false;
-				const std::string definition = TreeDefinition(agent.ReadFile("bb.mrsd"), ports_, parts);
+				const std::string definition =
+				    TreeDefinition(agent.ReadFile("bb.mrsd"), ports_, parts, agent.Head().NetworkSensors());
 				std::swap(*parts_, parts);
 				try {
 					agent.Head().Rebuild(definition);

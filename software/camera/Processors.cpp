@@ -6,9 +6,10 @@
 
 namespace bb {
 	namespace {
-		constexpr int kWidth = 80;   // pixels: enough to see that something moves, and few enough to hide the noise of the camera
-		constexpr double kFresh = 3; // s without a new picture after which the last one means nothing
-		constexpr double kLongGap = 10; // s; what changed since then need not be a motion
+		constexpr int kWidth = 80; // pixels: enough to see that something moves, and few enough to hide the noise of the camera
+		// s without a new picture after which the last one means nothing. What changed since then need not be a motion either: a
+		// camera that starts again can see the same thing in another brightness.
+		constexpr double kFresh = 3;
 	} // namespace
 
 	// The whole picture gets brighter or darker with the light, so only what differs from that counts.
@@ -33,7 +34,7 @@ namespace bb {
 		const double t = view.stamp;
 		Scene &scene = scenes_[view.source];
 		const bool comparable =
-		    image.width == scene.last.width && image.height == scene.last.height && t >= scene.seen && t - scene.seen <= kLongGap;
+		    image.width == scene.last.width && image.height == scene.last.height && t >= scene.seen && t - scene.seen <= kFresh;
 		bool began = false;
 		if (!comparable)
 			scene.motion = false;

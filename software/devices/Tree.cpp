@@ -120,11 +120,13 @@ namespace bb {
 			Builder(const std::vector<BoardPort> &ports, const std::vector<Part> &parts) : ports_(ports), parts_(parts) {}
 
 			// Names are unique in the whole tree, so that a task can use the short name.
-			void Reserve(const Record &node) {
-				names_.insert(node.fields.at(0).s);
+			// False when the name was taken.
+			bool Reserve(const Record &node) {
+				const bool free = names_.insert(node.fields.at(0).s).second;
 				for (const Record &child : node.children)
 					if (child.kind == 'D')
 						Reserve(child);
+				return free;
 			}
 
 			// The parts on the internal or on the other ports. A part is inside the hub it is plugged into, unless only one of
@@ -259,7 +261,8 @@ namespace bb {
 		return ports;
 	}
 
-	std::string TreeDefinition(const std::string &base, const std::vector<BoardPort> &ports, const std::vector<Part> &parts) {
+	std::string TreeDefinition(const std::string &base, const std::vector<BoardPort> &ports, const std::vector<Part> &parts,
+	                           const std::vector<NetworkSensor> &network) {
 		auto parsed = MRS::Protocol::Parse(base);
 		if (!parsed.Ok())
 			throw std::runtime_error("bb.mrsd: " + parsed.error->message);
@@ -268,6 +271,14 @@ namespace bb {
 				continue;
 			Builder builder(ports, parts);
 			builder.Reserve(head);
+			std::vector<Record> sensors; // before the scanned parts get their names
+			for (const NetworkSensor &sensor : network) {
+				Params params;
+				params.Add("model", StrValue(sensor.text));
+				sensors.push_back(Node("D_S", sensor.name, sensor.type, params));
+				if (!builder.Reserve(sensors.back()))
+					throw std::runtime_error("the device tree has another '" + sensor.name + "' already");
+			}
 			for (Record &child : head.children)
 				if (child.code == "D_X" && child.fields.at(0).s == kInside) {
 					builder.Add(child, true);
@@ -275,6 +286,8 @@ namespace bb {
 					Record outside = Node("D_J", kOutside, "bus", {});
 					builder.Reserve(outside);
 					builder.Add(outside, false);
+					for (Record &sensor : sensors)
+						AddChild(outside, std::move(sensor));
 					if (!outside.children.empty()) // MRS has no joint without children
 						AddChild(head, std::move(outside));
 					return MRS::Protocol::Write(parsed.document);

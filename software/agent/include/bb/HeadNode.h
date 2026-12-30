@@ -32,6 +32,14 @@ namespace bb {
 		static double Now();
 	};
 
+	// A sensor that BB reaches over the network, so that no port scan finds it. Its settings are with the module that has its
+	// class: nothing secret belongs here, because the device tree shows it.
+	struct NetworkSensor {
+		std::string name; // in the tree
+		std::string type; // the key of its class in Devices()
+		std::string text; // for people to read
+	};
+
 	class HeadNode {
 	  public:
 		HeadNode();
@@ -47,6 +55,10 @@ namespace bb {
 		void AddProcessor(std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()> make) {
 			processors_.push_back(std::move(make));
 		}
+
+		// Puts it into every tree that the device module makes. For Module::Setup.
+		void AddNetworkSensor(NetworkSensor sensor) { network_sensors_.push_back(std::move(sensor)); }
+		const std::vector<NetworkSensor> &NetworkSensors() const { return network_sensors_; }
 
 		// Replaces the tree with the one in `definition` (.mrsd text, MRS spec 04). The head node in it needs a parameter
 		// `id` of at least 1. Throws MRS::BuildError for a bad definition, and keeps the tree it had. Throws
@@ -76,6 +88,7 @@ namespace bb {
 		MRS::Task::FunctionRegistry functions_;
 		MRS::Task::BehaviourLibrary library_;
 		std::vector<std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()>> processors_;
+		std::vector<NetworkSensor> network_sensors_;
 		std::string definition_;
 		std::unique_ptr<MRS::Device::Robot> robot_;
 		std::unique_ptr<MRS::Robot::RobotController> controller_; // refers to *robot_

@@ -19,8 +19,33 @@ bb run camera
 
 - **Which ones work:** webcams that make JPEG pictures themselves (MJPG). The Logitech C920 is the one that was tried on the Jetson.
 - **What it needs:** the program `gst-launch-1.0`, which JetPack has. It brings the pictures, so a camera that hangs cannot stop BB. When it fails or is unplugged, BB tries again every 2 seconds.
-- **One camera at a time** is in use, unless `use` in `camera.conf` names more. While BB uses a camera, other programs cannot.
-- **Not yet:** the camera connector J5, and cameras that send a stream over the network.
+- **One webcam at a time** is in use, unless `use` in `camera.conf` names more. While BB uses a camera, other programs cannot.
+- **Not yet:** the camera connector J5.
+
+## A camera on the network
+
+Many network cameras, and robots with a camera, send an RTSP stream. Give each one a name in `camera.local.conf`, and restart the agent:
+
+```ini
+[stream robot_camera]
+url = rtsp://192.0.2.20:554/stream1
+key_file = ~/.config/bb/robot_camera.key
+```
+
+The camera is then in the `tree` under `external`, and works as any other: `look --on robot_camera`. Every stream is in use, beside the webcam, unless `use` says otherwise.
+
+If the camera wants a login, put it into a file of its own that only BB's user can read:
+
+```sh
+mkdir -p ~/.config/bb
+(umask 077 && cat > ~/.config/bb/robot_camera.key)   # type these two lines, then Ctrl-D
+user: NAME
+password: PASSWORD
+```
+
+- **The login** is never in the device tree or in BB's messages. While the stream runs, other users of the Jetson can see it in the list of processes.
+- **`rtsp://` is not encrypted.** Use it only in your own network, or `rtsps://` if the camera has it.
+- **When it cannot be reached,** `camera` says so, and BB tries again every 2 seconds.
 
 ## The virtual camera
 
@@ -62,7 +87,7 @@ bb run photo desk      # as photos/desk.jpg; snap does the same as photo
 | `camera.motion` | Whether something moves. Short pauses count as motion |
 | `camera.motion_at` | When the last motion began, in seconds since the agent started |
 
-These are of the main camera. Those of each camera have its name in them, such as `camera.virtual_camera.light`. Three seconds after the last picture, light is no longer known, and nothing moves.
+These are of the main camera. Those of each camera have its name in them, such as `camera.virtual_camera.light`. Three seconds after the last picture, light is no longer known, and nothing moves. A camera that starts again is not motion either, although it may see everything a bit brighter.
 
 Motion is a change of brightness between two pictures, after taking away what changed everywhere. So a lamp that lights the whole picture evenly is no motion, but a shadow is, and so is a camera that moves.
 
@@ -83,9 +108,10 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | Setting | Meaning |
 | --- | --- |
 | `[camera]` `main` | `auto`, or the name of the main camera in the `tree` |
-| `use` | The real cameras that BB uses: `auto` for the main one or else the first, `none`, or names with commas between them |
+| `use` | The real cameras that BB uses: `auto` for the main one or else the first, `none`, or names with commas between them. `auto` also takes every stream |
 | `[webcam]` `width`, `height`, `rate` | The size of the pictures, which the camera has to know, and how many a second |
 | `[store]` `seconds`, `megabytes` | How much BB remembers of each camera. It stays in memory; only `photo` writes to the SD card |
+| `[stream NAME]` `url`, `key_file`, `width`, `rate` | A [camera on the network](#a-camera-on-the-network). The height follows from the shape of its picture |
 | `[motion]` `difference` | By how many percent of full brightness a point has to change |
 | `area` | How many percent of the picture have to change |
 | `still` | Seconds without a change that end a motion |
