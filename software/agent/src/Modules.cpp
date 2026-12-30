@@ -5,6 +5,7 @@ namespace bb {
 		std::vector<std::unique_ptr<Module>> modules;
 		modules.push_back(MakeCoreModule());
 		modules.push_back(MakeDeviceModule());
+		modules.push_back(MakeAudioModule());
 		modules.push_back(MakeBasicModule());
 		modules.push_back(MakeTaskModule());
 		modules.push_back(MakeBehaviourModule());

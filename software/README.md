@@ -27,6 +27,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | --- | --- |
 | [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/`, `face/` and `llm/` hold modules |
 | [`devices/`](devices/) | The module for the port scan and the MRS device tree |
+| [`audio/`](audio/README.md) | The module for sound: microphones, the recent sound, and telling when someone speaks |
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
@@ -61,6 +62,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Agent.h`](agent/include/bb/Agent.h) | What a module can reach: commands, the runner, the head node, the status, config files |
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
+| [`Audio.h`](audio/include/bb/Audio.h) | Sound as MRS views, the microphone node, and the recent sound |
 | [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
 | [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
@@ -77,18 +79,20 @@ At startup, and with `scan`, BB looks at the USB, HDMI and camera ports and buil
 ```
 bb
   jetson
-    commands      (virtual)
-    display       J4 HDMI, 1920x1080, default (virtual)
-    hub           HUB USB 1-3, USB 2.0 Hub (virtual)
+    commands            (virtual)
+    virtual_microphone  (virtual)
+    display             J4 HDMI, 1920x1080, default (virtual)
+    hub                 HUB USB 1-3, USB 2.0 Hub (virtual)
   external
-    device        J9 USB 1-2, USB Headset
-      microphone  J9 USB 1-2, hw:1,0
-      speaker     J9 USB 1-2, hw:1,0
-    keyboard      J10-lower USB 1-3.1, USB Keyboard
+    device              J9 USB 1-2, USB Headset
+      microphone        J9 USB 1-2, hw:1,0
+      speaker           J9 USB 1-2, hw:1,0
+    keyboard            J10-lower USB 1-3.1, USB Keyboard
 ```
 
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
 - **`commands`** is not hardware. It takes the BB commands in tasks, as an MRS actuator.
+- **`virtual_microphone`** is not hardware either. It [hears files](audio/README.md).
 - **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
 - **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
 - **Unknown devices** are listed with their USB number. Serial numbers are never read.
@@ -124,6 +128,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
+| Sound: `hear` | `audio/`, `tests/test_audio.cpp`; settings in [`config/audio.conf`](audio/README.md#settings) | The world fields `audio.*` |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |

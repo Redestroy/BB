@@ -293,6 +293,7 @@ TEST_CASE("another selection algorithm can be added and chosen") {
 	auto *host = new Host;
 	std::vector<std::unique_ptr<bb::Module>> modules;
 	modules.emplace_back(host);
+	modules.push_back(bb::MakeAudioModule()); // for the microphone in bb.mrsd
 	Fixture f(std::move(modules));
 	host->runner->Add(host->reader->FromText(Wait("op.1", "0.01") + Wait("op.2", "0.01"), "test"));
 	host->runner->Select("last");

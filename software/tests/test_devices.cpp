@@ -120,8 +120,9 @@ TEST_CASE_FIXTURE(Fixture, "with nothing connected, the tree has the fixed parts
 	CHECK(Tree() == R"(
 bb
   jetson
-    commands  (virtual)
-    display   J4 HDMI: nothing connected (virtual)
+    commands            (virtual)
+    virtual_microphone  (virtual)
+    display             J4 HDMI: nothing connected (virtual)
 )");
 	const bb::DeviceStatus &display = Device("display");
 	CHECK(display.depth == 2);
@@ -157,19 +158,20 @@ TEST_CASE_FIXTURE(Fixture, "devices are found on every kind of port") {
 	CHECK(Tree() == R"(
 bb
   jetson
-    commands      (virtual)
-    display       J4 HDMI, Test Screen, 1920x1080, default (virtual)
+    commands            (virtual)
+    virtual_microphone  (virtual)
+    display             J4 HDMI, Test Screen, 1920x1080, default (virtual)
   external
-    camera        J5 CSI, imx219 7-0010, video0
-    hub           USB 1-2, Hub
-      serial      USB 1-2.9, 1a86:7523, ttyUSB0
-      keyboard    USB 1-2.10, USB Keyboard
-    device        USB 1-3, Webcam
-      camera_2    USB 1-3
-      microphone  USB 1-3, hw:2,0
-    can           USB 1-4, CAN adapter, can0
-    unknown       USB 1-5, Thing "\ [dead:beef]
-    storage       USB 1-10, Stick
+    camera              J5 CSI, imx219 7-0010, video0
+    hub                 USB 1-2, Hub
+      serial            USB 1-2.9, 1a86:7523, ttyUSB0
+      keyboard          USB 1-2.10, USB Keyboard
+    device              USB 1-3, Webcam
+      camera_2          USB 1-3
+      microphone        USB 1-3, hw:2,0
+    can                 USB 1-4, CAN adapter, can0
+    unknown             USB 1-5, Thing "\ [dead:beef]
+    storage             USB 1-10, Stick
 )");
 	CHECK(agent->Head().Robot().faults.empty());
 	CHECK(agent->Head().Definition().find("SECRET") == std::string::npos);
@@ -188,11 +190,12 @@ TEST_CASE_FIXTURE(Fixture, "an internal USB port puts its devices inside BB") {
 	CHECK(Tree() == R"(
 bb
   jetson
-    commands    (virtual)
-    hub         J9 USB 1-1, Hub (virtual)
-      keyboard  J9 USB 1-1.4, USB Keyboard (virtual)
+    commands            (virtual)
+    virtual_microphone  (virtual)
+    hub                 J9 USB 1-1, Hub (virtual)
+      keyboard          J9 USB 1-1.4, USB Keyboard (virtual)
   external
-    keyboard_2  J10 USB 1-2, USB Keyboard
+    keyboard_2          J10 USB 1-2, USB Keyboard
 )");
 }
 
@@ -206,12 +209,13 @@ TEST_CASE_FIXTURE(Fixture, "connectors on a hub of the board are told apart") {
 	CHECK(Tree() == R"(
 bb
   jetson
-    commands      (virtual)
-    hub           HUB USB 1-3, Hub (virtual)
-      keyboard    J10a USB 1-3.1, USB Keyboard (virtual)
+    commands            (virtual)
+    virtual_microphone  (virtual)
+    hub                 HUB USB 1-3, Hub (virtual)
+      keyboard          J10a USB 1-3.1, USB Keyboard (virtual)
   external
-    hub_2         J10b USB 1-3.2, Hub
-      keyboard_2  J10b USB 1-3.2.4, USB Keyboard
+    hub_2               J10b USB 1-3.2, Hub
+      keyboard_2        J10b USB 1-3.2.4, USB Keyboard
 )");
 }
 
