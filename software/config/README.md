@@ -68,7 +68,7 @@ mkdir -p ~/.config/bb
 
 ## llm.conf
 
-The language models that [`do` and `ask`](../llm/README.md) use. A setting in `llm.local.conf` replaces the same one in `llm.conf`; the others stay. Both are read again for every `do`. For example, `llm.local.conf` for a model on your PC:
+The language models that [`do` and `ask`](../llm/README.md) use. A setting in `llm.local.conf` replaces the same one in `llm.conf`; the others stay. Both are read again for every request. For example, `llm.local.conf` for a model on your PC:
 
 ```ini
 [backend local]
@@ -90,6 +90,6 @@ url = http://192.0.2.10:11434/v1
 
 `use` in `[route command]` lists the backends for `do`, with commas between them. BB tries them in this order until one gives a usable answer. `[route question]` is for `ask`, and `[route complex]` for an `ask` that is complex. Without them, `ask` uses the backends of `do`.
 
-`[complex]` says when a question is complex: from `points` points. It gets one for more than `longer` characters, two for more than `much_longer`, and one each for `sentences` or more sentences, for one of the `words`, and for code or a list.
+`[complex]` says when a question is complex: from `points` points. It gets one for more than `longer` characters, two for more than `much_longer`, and one each for `sentences` or more sentences, for one of the `words`, and for code or a list. A phrase from `always` is enough by itself.
 
 `[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do`, `ask`, `yes`, `llm use` or `llm usage`.

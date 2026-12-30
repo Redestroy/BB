@@ -53,8 +53,8 @@ namespace bb {
 		}
 
 		void SetComplexity(Complexity &complexity, const std::string &key, const std::string &value) {
-			if (key == "words") {
-				complexity.words = List(value);
+			if (key == "words" || key == "always") {
+				(key == "words" ? complexity.words : complexity.always) = List(value);
 				return;
 			}
 			int *const number = key == "points"        ? &complexity.points
@@ -171,8 +171,13 @@ namespace bb {
 			plain += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c)))
 			                                                     : ' ';
 		plain += ' ';
-		score += std::any_of(words.begin(), words.end(),
-		                     [&](const std::string &word) { return plain.find(" " + word + " ") != std::string::npos; });
+		const auto any = [&plain](const std::vector<std::string> &list) {
+			return std::any_of(list.begin(), list.end(),
+			                   [&plain](const std::string &word) { return plain.find(" " + word + " ") != std::string::npos; });
+		};
+		if (any(always))
+			return std::max(points, score);
+		score += any(words);
 
 		// Code, or a list such as "1) ... 2) ..." or "- ... - ...".
 		const auto has = [&text](const char *part) { return text.find(part) != std::string::npos; };

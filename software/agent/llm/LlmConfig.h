@@ -25,7 +25,8 @@ namespace bb {
 		int points = 2;                       // that make it complex
 		int longer = 400, much_longer = 1500; // characters
 		int sentences = 3;
-		std::vector<std::string> words; // or phrases, in lower case
+		std::vector<std::string> words;  // or phrases, in lower case
+		std::vector<std::string> always; // the same, but each is enough by itself
 		int Score(const std::string &text) const;
 	};
 

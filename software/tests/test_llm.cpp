@@ -732,4 +732,7 @@ TEST_CASE("signs of a complex question") {
 	CHECK(c.Score("What does if (a == b) do") == 1);
 	CHECK(c.Score("Sort these: 1) milk 2) bread") == 1);
 	CHECK(c.Score("It is hot - too hot") == 0);
+	c.always = {"how do i"};
+	CHECK(c.Score("How do I fix it?") == c.points);
+	CHECK(c.Score("How does it work?") == 0);
 }

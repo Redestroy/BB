@@ -42,7 +42,7 @@ At most five commands come from one text, and they stop at the first that fails.
 | `ask` | `local`, then `haiku` |
 | `ask` with a complex question | `haiku`, then `local` |
 
-A question is complex when it has two of these signs: longer than 400 characters (longer than 1500 counts twice), three or more sentences, a word such as "explain" or "compare", code or a list. All of this is in [`llm.conf`](../config/README.md#llmconf).
+A question is complex when it has two of these signs: longer than 400 characters (longer than 1500 counts twice), three or more sentences, a word such as "explain" or "compare", code or a list. A question with "how do I", "how can I", "how to" or "step by step" is always complex, because the local model made mistakes in instructions. All of this is in [`llm.conf`](../config/README.md#llmconf).
 
 To choose by hand:
 
