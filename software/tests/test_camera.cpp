@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <turbojpeg.h>
 
+#include "PipelineCamera.h"
 #include "Processors.h"
 #include "VirtualCamera.h"
 #include "bb/Agent.h"
@@ -305,11 +306,137 @@ TEST_CASE_FIXTURE(Fixture, "a task can wait for motion") {
 	CHECK(Until([this] { return agent->State().task.succeeded == 1; }));
 }
 
-TEST_CASE_FIXTURE(Fixture, "a real camera is listed, though BB cannot use it yet") {
+TEST_CASE("pictures are found in a stream") {
+	std::string first = Jpeg(320, 240, 50, 10, 200), second = Jpeg(64, 48, 90);
+	// A small picture inside the first one, as phones and some cameras do.
+	const std::string inside = std::string("\xFF\xE1") + static_cast<char>((second.size() + 2) >> 8) +
+	                           static_cast<char>((second.size() + 2) & 0xFF) + second;
+	first.insert(2, inside);
+	const std::string stream = "rubbish\xFF" + first + std::string(7, '\0') + second + second.substr(0, 100);
+	for (const std::size_t step : {std::size_t{1}, std::size_t{7}, std::size_t{4096}, stream.size()}) {
+		CAPTURE(step);
+		bb::JpegStream pictures;
+		Lines found;
+		for (std::size_t i = 0; i < stream.size(); i += step) {
+			pictures.Add(stream.substr(i, step));
+			while (auto next = pictures.Next())
+				found.push_back(*next);
+		}
+		CHECK(found == Lines{first, second});
+	}
+	bb::JpegStream broken;
+	broken.Add(std::string("\xFF\xD8\xFF\xE0\x00\x04zzno mark here", 21) + second);
+	CHECK(broken.Next() == second);
+}
+
+// A webcam on USB, and a program in place of gst-launch-1.0.
+struct WebcamFixture : Fixture {
+	std::string path_before = std::getenv("PATH");
+	explicit WebcamFixture(const std::string &script = "while :; do cat " +
+	                                                   std::string("\"$BB_TEST_PICTURE\"; sleep 0.1; done")) {
+		Webcam("1-2", 0);
+		Program(script);
+		setenv("PATH", (path + "/bin:" + path_before).c_str(), 1);
+		setenv("BB_TEST_PICTURE", (path + "/webcam.jpg").c_str(), 1);
+		File("webcam.jpg", Jpeg(640, 480, 128));
+	}
+	~WebcamFixture() { setenv("PATH", path_before.c_str(), 1); }
+	void Webcam(const std::string &address, int number) {
+		const std::string usb = "nothing/sys/bus/usb/devices/" + address + "/";
+		File(usb + "idVendor", "046d\n");
+		File(usb + "idProduct", "082d\n");
+		File(usb + "bDeviceClass", "00\n");
+		File(usb + address + ":1.0/bInterfaceClass", "0e\n");
+		File(usb + address + ":1.0/video4linux/video" + std::to_string(number) + "/name", "x\n");
+	}
+	void Program(const std::string &script) {
+		File("bin/gst-launch-1.0", "#!/bin/sh\necho \"$@\" >> " + path + "/args\n" + script + "\n");
+		fs::permissions(path + "/bin/gst-launch-1.0", fs::perms::owner_all);
+	}
+	std::string Camera() {
+		Run("camera");
+		return lines.empty() ? "" : lines.back();
+	}
+};
+
+TEST_CASE_FIXTURE(WebcamFixture, "a webcam gives BB its pictures") {
+	File("a.jpg", Jpeg(320, 240, 50));
+	Begin();
+	CHECK(Camera() == "camera  main  starts");
+	REQUIRE(Until([this] { return Camera() == "camera  main  640x480, light 50 %, no motion"; }));
+	std::string args;
+	std::getline(std::ifstream(path + "/args"), args);
+	CHECK(args == "-q v4l2src device=/dev/video0 ! image/jpeg,width=640,height=480 ! videorate drop-only=true ! "
+	              "image/jpeg,framerate=50/10 ! fdsink");
+	CHECK(Run("look").message == "camera");
+	CHECK(World().Has("camera.light"));
+
+	// The virtual camera is the main one only while it sees something.
+	REQUIRE(Run("see a.jpg").ok);
+	REQUIRE(Until([this] { return Run("look").message == "camera"; }));
+	CHECK(Run("look --on virtual_camera").ok);
+}
+
+TEST_CASE("a webcam that does not work") {
+	SUBCASE("it is tried again") {
+		WebcamFixture f(
+		    "echo 'ERROR: from element /GstPipeline:pipeline0/GstV4l2Src:v4l2src0: Device is busy.\nmore' >&2; exit 1");
+		f.Begin();
+		CHECK(f.Until([&] { return f.Camera() == "camera  main  does not work: Device is busy."; }));
+		CHECK(f.Run("photo").message == "no picture from camera yet");
+		f.Program("while :; do cat \"$BB_TEST_PICTURE\"; sleep 0.1; done");
+		CHECK(f.Until([&] { return f.Camera().find("light 50 %") != std::string::npos; }));
+	}
+	SUBCASE("it has no such pictures") {
+		WebcamFixture f("echo 'streaming stopped, reason not-negotiated (-4)' >&2; exit 1");
+		f.Begin();
+		CHECK(f.Until([&] {
+			return f.Camera() == "camera  main  does not work: it has no JPEG pictures of 640x480; [webcam] in camera.conf "
+			                     "sets the size";
+		}));
+	}
+	SUBCASE("the program is not there") {
+		WebcamFixture f("echo \"env: 'gst-launch-1.0': No such file or directory\" >&2; exit 127");
+		f.Begin();
+		CHECK(f.Until(
+		    [&] { return f.Camera() == "camera  main  does not work: env: 'gst-launch-1.0': No such file or directory"; }));
+	}
+}
+
+TEST_CASE_FIXTURE(WebcamFixture, "which cameras are in use") {
+	Webcam("1-3", 1);
+	SUBCASE("only the first one") {
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  main  starts", "camera_2  not used"});
+	}
+	SUBCASE("the main one") {
+		File("camera.local.conf", "[camera]\nmain = camera_2\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  not used", "camera_2  main  starts"});
+	}
+	SUBCASE("two") {
+		File("camera.local.conf", "[camera]\nuse = camera_2, camera\n[webcam]\nwidth = 320\nheight = 240\nrate = 2.5\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  main  starts", "camera_2  starts"});
+		REQUIRE(Until([this] { return World().Has("camera.camera_2.light"); }));
+	}
+	SUBCASE("none") {
+		File("camera.local.conf", "[camera]\nuse = none\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  not used", "camera_2  not used"});
+		CHECK_FALSE(fs::exists(path + "/args"));
+	}
+}
+
+TEST_CASE_FIXTURE(Fixture, "a camera on CSI is listed, though BB cannot use it yet") {
 	File("nothing/sys/class/video4linux/video0/name", "vi-output, imx219 7-0010\n");
 	Begin();
 	CHECK(Run("camera").ok);
-	CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  BB cannot use real cameras yet"});
+	CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  BB can use only cameras on USB yet"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {

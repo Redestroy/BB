@@ -51,6 +51,8 @@ namespace bb::llm {
 		const std::vector<Example> kExamples = {
 		    {"Put 'good luck' on the display", {{"show", "good luck"}}},
 		    {"Wipe the display and make a curious face", {{"show"}, {"emote", "question"}}},
+		    {"Photograph this for me", {{"photo"}}},
+		    {"Keep a photo of that and put it on the display", {{"photo"}, {"look"}}},
 		    {"Take a break from the task", {{"task pause"}}},
 		    {"Enough, end it now", {{"task stop"}}},
 		    {"How tall is Mount Everest?", {}, "question"},

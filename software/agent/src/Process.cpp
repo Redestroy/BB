@@ -257,13 +257,18 @@ namespace bb {
 		return !ended;
 	}
 
-	std::string ProcessStream::Error() const {
-		char text[1024];
+	std::string ProcessStream::Errors() const {
+		char text[4096];
 		const off_t size = lseek(errors_, 0, SEEK_END), at = std::max<off_t>(0, size - static_cast<off_t>(sizeof text));
 		const ssize_t n = size > 0 ? pread(errors_, text, sizeof text, at) : 0;
-		std::string last(text, n > 0 ? static_cast<std::size_t>(n) : 0);
-		last.erase(last.find_last_not_of("\r\n") + 1);
-		return last.substr(last.rfind('\n') + 1);
+		std::string end(text, n > 0 ? static_cast<std::size_t>(n) : 0);
+		end.erase(end.find_last_not_of("\r\n") + 1);
+		return end;
+	}
+
+	std::string ProcessStream::Error() const {
+		const std::string end = Errors();
+		return end.substr(end.rfind('\n') + 1);
 	}
 
 	void ReapProcesses(bool wait) {

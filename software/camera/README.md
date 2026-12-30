@@ -7,16 +7,31 @@ camera nodes  --V_IMG views-->  PictureStore  the last 10 s of each camera
 (or files)                      Scene         world fields camera.*
 ```
 
-BB cannot use a real camera yet. The **virtual camera** sees files, so everything behind the camera can be tried without one:
+## A USB webcam
+
+Plug it in and use `scan`, or restart the agent. BB then takes 5 pictures of 640x480 a second from it, and `camera` shows whether it works:
+
+```sh
+bb run camera
+> virtual_camera  no picture yet
+> camera  main  640x480, light 43 %, no motion
+```
+
+- **Which ones work:** webcams that make JPEG pictures themselves (MJPG). The Logitech C920 is the one that was tried on the Jetson.
+- **What it needs:** the program `gst-launch-1.0`, which JetPack has. It brings the pictures, so a camera that hangs cannot stop BB. When it fails or is unplugged, BB tries again every 2 seconds.
+- **One camera at a time** is in use, unless `use` in `camera.conf` names more. While BB uses a camera, other programs cannot.
+- **Not yet:** the camera connector J5, and cameras that send a stream over the network.
+
+## The virtual camera
+
+It sees files, so everything behind the camera can be tried without one:
 
 ```sh
 bb run see assets/pictures          # a .jpg file, or all in a folder, by name
 > motion at 0.4 s
-bb run camera
-> virtual_camera  main  640x480, light 43 %, motion
 ```
 
-A folder is shown at 5 pictures a second, and Ctrl-C stops it. Use pictures of about the size that a camera gives: one of 12 megapixels takes BB noticeably longer to read.
+While it sees something it is the main camera; then a real one is again. A folder is shown at 5 pictures a second, and Ctrl-C stops it. Use pictures of about the size that a camera gives: one of 12 megapixels takes BB noticeably longer to read.
 
 ## Look and photo
 
@@ -35,7 +50,7 @@ bb run photo desk      # as photos/desk.jpg; snap does the same as photo
 
 ## Several cameras
 
-- **The main camera** is the one that commands and fields mean when they name none. With `main = auto` it is the camera that `see` used last, or else the first one.
+- **The main camera** is the one that commands and fields mean when they name none. With `main = auto` it is the first real camera in use. Without one, it is the virtual camera that `see` used last.
 - **Each camera has its own** pictures and fields, under its name in the `tree`.
 - **Another virtual camera** is one more line in [`bb.mrsd`](../config/bb.mrsd), such as `D_4: D_S robot_camera camera.file 0/`. `see --on robot_camera FILE` shows it something.
 
@@ -68,6 +83,8 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | Setting | Meaning |
 | --- | --- |
 | `[camera]` `main` | `auto`, or the name of the main camera in the `tree` |
+| `use` | The real cameras that BB uses: `auto` for the main one or else the first, `none`, or names with commas between them |
+| `[webcam]` `width`, `height`, `rate` | The size of the pictures, which the camera has to know, and how many a second |
 | `[store]` `seconds`, `megabytes` | How much BB remembers of each camera. It stays in memory; only `photo` writes to the SD card |
 | `[motion]` `difference` | By how many percent of full brightness a point has to change |
 | `area` | How many percent of the picture have to change |
@@ -79,7 +96,7 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 
 - **Recent pictures:** `RecentPictures(agent.Head()).Newest(camera)` in [`Camera.h`](include/bb/Camera.h) gives the newest picture, and `At(camera, time)` the one at a time. A picture that you hold stays, also when the store has dropped it.
 - **Another algorithm** is one more view processor that subscribes to `V_IMG`. A module adds it with `HeadNode::AddProcessor`. [`Jpeg.h`](include/bb/Jpeg.h) unpacks a picture.
-- **Another camera** is a class derived from `CameraNode`. Nothing behind it changes.
+- **Another camera** is a class derived from `CameraNode`, or from [`PipelineCameraNode`](PipelineCamera.h) when GStreamer can bring its pictures. Nothing behind it changes.
 - **Another way to store pictures**, such as in the memory of the graphics processor for CUDA, is one more `PictureFormat`.
 
 `V_IMG` is not in MRS. Its values are the width, the height and the format, its text is the JPEG file, and its source is the name of the camera.

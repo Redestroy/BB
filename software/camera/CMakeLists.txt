@@ -4,7 +4,7 @@ target_include_directories(bb_pictures PUBLIC include)
 target_link_libraries(bb_pictures PRIVATE bb_options PUBLIC bb_jpeg)
 add_dependencies(bb_pictures bb_jpeg_build)
 
-target_sources(bb_modules PRIVATE Camera.cpp CameraModule.cpp Photo.cpp Processors.cpp VirtualCamera.cpp)
+target_sources(bb_modules PRIVATE Camera.cpp CameraModule.cpp Photo.cpp PipelineCamera.cpp Processors.cpp VirtualCamera.cpp)
 # bb/Camera.h: the recent pictures, for other modules.
 target_include_directories(bb_modules PUBLIC include)
 target_link_libraries(bb_modules PRIVATE bb_pictures)

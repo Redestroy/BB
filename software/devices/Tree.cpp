@@ -290,8 +290,8 @@ namespace bb {
 				registry.Add(key, [show] { return std::make_unique<ScreenNode>(show); });
 			else if (key == "speaker.linux")
 				registry.Register<PartNode<SpeakerNode>>(key);
-			else if (key == "microphone.linux")
-				continue; // the audio module has its class
+			else if (key == "microphone.linux" || key == "camera.linux")
+				continue; // the audio and camera modules have their classes
 			else if (code == "D_S")
 				registry.Register<InputNode>(key);
 			else if (code == "D_C")
