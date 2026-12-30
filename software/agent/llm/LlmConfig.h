@@ -41,6 +41,11 @@ namespace bb {
 		std::map<std::string, Level> commands; // what a model may choose; any other command it may not
 	};
 
+	// For the settings of a speech service too (software/voice). They throw std::runtime_error with what is wrong.
+	std::vector<std::string> ReadList(const std::string &value); // "a, b c" as {"a", "b c"}
+	void SetBackend(LlmBackend &backend, const std::string &key, const std::string &value);
+	void CheckBackend(const LlmBackend &backend, const std::string &where);
+
 	// Read again for every request. Throws std::runtime_error, with the file and line of a mistake.
 	LlmConfig ReadLlmConfig(Agent &agent);
 } // namespace bb

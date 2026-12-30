@@ -26,6 +26,8 @@ namespace bb {
 		// Stops a running command, which then ends with the error "cancelled". False when it has already ended.
 		bool Cancel(std::uint64_t id);
 		void CancelAll();
+		// The ids of the running commands with this name.
+		std::vector<std::uint64_t> Running(const std::string &command) const;
 
 		void Poll();
 
@@ -33,8 +35,8 @@ namespace bb {
 		std::uint64_t Count(Source source) const;
 
 	  private:
-		struct Running {
-			std::string line;
+		struct Entry {
+			std::string name, line;
 			Source source;
 			bool query;
 			Print print;
@@ -47,7 +49,7 @@ namespace bb {
 
 		const CommandRegistry &commands_;
 		Status &status_;
-		std::map<std::uint64_t, Running> running_;
+		std::map<std::uint64_t, Entry> running_;
 		std::map<Source, std::uint64_t> counts_;
 		std::uint64_t next_id_ = 1;
 	};

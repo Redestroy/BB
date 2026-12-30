@@ -1,4 +1,4 @@
-target_sources(bb_modules PRIVATE LlmModule.cpp LlmConfig.cpp)
+target_sources(bb_modules PRIVATE Helper.cpp LlmConfig.cpp LlmModule.cpp)
 target_link_libraries(bb_modules PRIVATE bb_llm_usage)
 bb_add_test(test_llm test_llm.cpp bb_modules bb_llm bb_httplib bb_json)
 if(TARGET test_llm)

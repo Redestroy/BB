@@ -23,6 +23,8 @@ namespace bb::llm {
 	void CheckReachable(const BackendInfo &backend);
 	// Throws NotSent (Http.h) when it cost nothing, else std::runtime_error with the reason.
 	Answer Ask(const BackendInfo &backend, const Prompt &prompt);
+	// What is said in a sound. The dollars that the service says it cost go to `cost`, when it says so. Throws as Ask does.
+	std::string Transcribe(const BackendInfo &backend, int rate, const std::vector<std::int16_t> &sound, double &cost);
 	// More than the prompt can have.
 	std::int64_t MostTokensIn(const Prompt &prompt);
 } // namespace bb::llm

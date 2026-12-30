@@ -23,6 +23,7 @@ From top to bottom:
 | --- | --- |
 | Enter | Runs the line. `cli` opens the command line mode |
 | Up, Down | The lines typed before |
+| F1 | [Listens](../voice/README.md), the same as `listen`. What is being typed stays |
 | Esc | Gives the face back, and clears the line and the subtitles of a command |
 | Ctrl-C | Cancels the typed command that still runs |
 | Ctrl-Q | Ends the program |
@@ -39,6 +40,7 @@ An expression sets some parts of the face, such as the mouth or the pupils. An e
 | Processor below 15 or above 70 degrees Celsius | `cold`, `hot` |
 | Battery below 20 percent (nothing measures it yet) | `tired` |
 | `play`, `show`, `api`, `exec`, `scan` | `whistle`, `binary`, `question`, `serious`, `scan` |
+| `listen` | `listen` |
 | `tree`, `status`, `help` | `blink` |
 
 A command keeps its expression until it ends, and for at least 3 seconds. `emote FACE` shows one expression whatever BB does, and `emote` alone goes back to this table.

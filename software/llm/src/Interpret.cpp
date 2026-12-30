@@ -1,6 +1,7 @@
 #include "Interpret.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -152,42 +153,69 @@ namespace bb::llm {
 	}
 
 	namespace {
-		// The answer, with the request in the usage log. A paid one is only sent when the limits leave room for the most it
-		// can cost.
+		// A request in the usage log. A paid one is only sent when the limits leave room for `most`, the most it can cost in
+		// billionths of a dollar.
+		class Logged {
+		  public:
+			Logged(const Request &request, const BackendInfo &backend, std::int64_t most) {
+				try {
+					booking_.emplace(UsageFolder(), backend.name, backend.model, most, backend.Paid() ? &request.limits : nullptr,
+					                 std::time(nullptr));
+				} catch (const std::exception &) {
+					if (backend.Paid())
+						throw;
+				}
+			}
+			void Settle(std::int64_t tokens_in, std::int64_t tokens_out, std::int64_t cost) {
+				try {
+					if (booking_)
+						booking_->Settle(tokens_in, tokens_out, cost);
+				} catch (const std::exception &) {
+					// It stays booked in full.
+				}
+			}
+
+		  private:
+			std::optional<Booking> booking_;
+		};
+
 		Answer AskAndLog(const Request &request, const BackendInfo &backend) {
 			if (backend.is_private)
 				CheckReachable(backend);
 			const Prompt prompt = request.commands.empty() ? MakeQuestion(request) : MakePrompt(request, backend.is_private);
-			std::optional<Booking> booking;
-			try {
-				booking.emplace(UsageFolder(), backend.name, backend.model,
-				                backend.price.Cost(MostTokensIn(prompt), prompt.max_tokens),
-				                backend.Paid() ? &request.limits : nullptr, std::time(nullptr));
-			} catch (const std::exception &) {
-				if (backend.Paid())
-					throw;
-			}
-			const auto settle = [&](const Answer &answer) {
-				try {
-					if (booking)
-						booking->Settle(answer.tokens_in, answer.tokens_out,
-						                backend.price.Cost(answer.tokens_in, answer.tokens_out));
-				} catch (const std::exception &) {
-					// It stays booked in full.
-				}
-			};
+			Logged log(request, backend, backend.price.Cost(MostTokensIn(prompt), prompt.max_tokens));
 			Answer answer;
 			try {
 				answer = Ask(backend, prompt);
 			} catch (const NotSent &) {
-				settle({});
+				log.Settle(0, 0, 0);
 				throw;
 			}
 			if (!backend.Paid() || answer.tokens_in > 0)
-				settle(answer);
+				log.Settle(answer.tokens_in, answer.tokens_out, backend.price.Cost(answer.tokens_in, answer.tokens_out));
 			if (!answer.problem.empty())
 				throw std::runtime_error(answer.problem);
 			return answer;
+		}
+
+		std::string TranscribeAndLog(const Request &request, const BackendInfo &backend) {
+			if (backend.is_private)
+				CheckReachable(backend);
+			const double seconds = static_cast<double>(request.sound.size()) / request.rate;
+			// Some services bill 10 seconds at least.
+			const double most = backend.price.in * std::max(seconds, 10.0) / 3600;
+			const auto billionths = [](double dollars) { return static_cast<std::int64_t>(std::ceil(dollars * 1e9)); };
+			Logged log(request, backend, billionths(most));
+			double cost = 0;
+			try {
+				const std::string text = Transcribe(backend, request.rate, request.sound, cost);
+				// The price in the settings has the fee in it, so the lower cost that the service names is not all of it.
+				log.Settle(0, 0, billionths(std::max(most, cost)));
+				return text;
+			} catch (const NotSent &) {
+				log.Settle(0, 0, 0);
+				throw;
+			}
 		}
 
 		// The answer to a question as lines `answer ...`.
@@ -207,6 +235,12 @@ namespace bb::llm {
 	bool Interpret(const Request &request, std::ostream &out) {
 		for (const BackendInfo &backend : request.backends) {
 			try {
+				if (!request.sound.empty()) {
+					const std::string text = TranscribeAndLog(request, backend);
+					out << "used\t" << Field(backend.name) << "\t" << Field(backend.model) << "\t0\t0\nheard\t" << Field(text)
+					    << "\n";
+					return true;
+				}
 				const Answer answer = AskAndLog(request, backend);
 				if (answer.cut && !request.commands.empty())
 					throw std::runtime_error("the answer was too long");

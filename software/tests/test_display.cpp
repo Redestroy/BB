@@ -307,7 +307,7 @@ TEST_CASE("the face follows the commands and the machine") {
 
 TEST_CASE("terminals send keys as sequences") {
 	KeyDecoder decoder;
-	auto keys = decoder.Feed("a\x1b[A\x1b[3~\x1b[[A\x1b[1;5C\r\x7f\x03\x11");
+	auto keys = decoder.Feed("a\x1b[A\x1b[3~\x1b[[B\x1b[1;5C\r\x7f\x03\x11");
 	REQUIRE(keys.size() == 7);
 	CHECK(keys[0].text == "a");
 	CHECK(keys[1].kind == Key::Kind::UP);
@@ -319,6 +319,8 @@ TEST_CASE("terminals send keys as sequences") {
 	CHECK(decoder.Feed("\xC4").empty());
 	CHECK(decoder.Feed("\x81").at(0).text == "\xC4\x81");
 	CHECK(decoder.Feed("\x1b").at(0).kind == Key::Kind::ESCAPE);
+	for (const char *f1 : {"\x1b[[A", "\x1bOP", "\x1b[11~"})
+		CHECK(decoder.Feed(f1).at(0).kind == Key::Kind::LISTEN);
 	CHECK(decoder.Feed("\x1b[").empty());
 	CHECK(decoder.Feed("B").at(0).kind == Key::Kind::DOWN);
 }
@@ -427,6 +429,10 @@ TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
 
 	f.ui->SetLost();
 	CHECK(f.Areas(8)[1] > hello);
+	// F1 listens, and leaves what is being typed.
+	f.ui->Press(Text("a"));
+	CHECK(f.ui->Press({Key::Kind::LISTEN, {}}).line == "listen");
+	CHECK(f.ui->Press({Key::Kind::ENTER, {}}).line == "a");
 	CHECK(f.ui->Press({Key::Kind::CANCEL, {}}).kind == Ui::Action::Kind::CANCEL);
 	CHECK(f.ui->Press({Key::Kind::QUIT, {}}).kind == Ui::Action::Kind::QUIT);
 }

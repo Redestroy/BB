@@ -1,6 +1,7 @@
 #include "bb/ConfigFile.h"
 
 #include <cstdlib>
+#include <locale>
 #include <pwd.h>
 #include <set>
 #include <sstream>
@@ -35,6 +36,19 @@ namespace bb {
 			    (url.size() == host.size() || std::string(":/?").find(url[host.size()]) != std::string::npos))
 				return true;
 		return false;
+	}
+
+	double ReadNumber(const std::string &value, double least, double most) {
+		std::istringstream text(value);
+		text.imbue(std::locale::classic());
+		double number = 0;
+		if (!(text >> number) || !(text >> std::ws).eof() || !(number >= least && number <= most)) {
+			std::ostringstream expected;
+			expected.imbue(std::locale::classic());
+			expected << "expected a number from " << least << " to " << most;
+			throw std::runtime_error(expected.str());
+		}
+		return number;
 	}
 
 	void ReadConfigFile(const Agent &agent, const std::string &file,

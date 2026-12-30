@@ -32,6 +32,7 @@ part left.lid 135 10 160
 part right.lid 405 10 160
 part mouth 230 240 240
 part note 500 225 80
+part sound 610 90 60
 part sweat 560 25 60
 part vein 138 12 70
 
@@ -179,6 +180,9 @@ line face 7 104 24 104 64
 line face 7 136 24 136 64
 line face 7 168 24 168 64
 
+frame mouth.listen
+ellipse face 120 40 26 16
+
 # ---- Marks. The stress mark has a border in the background's colour, which cuts it out of the eye below it
 
 frame note1
@@ -190,6 +194,13 @@ frame note2
 line face 8 26 54 26 10 62 2 62 46
 ellipse face 17 55 13 10
 ellipse face 53 47 13 10
+
+frame sound1
+curve face 9 10 36 26 60 10 84
+
+frame sound2
+curve face 9 10 36 26 60 10 84
+curve face 9 26 18 54 60 26 102
 
 frame drop1
 polygon #F4F6FF 30 0 12 38 48 38
@@ -309,6 +320,10 @@ animation note
 note1 350
 note2 350
 
+animation sound
+sound1 400
+sound2 400
+
 animation drop
 drop1 700
 drop2 150
@@ -330,6 +345,16 @@ mouth mouth.smile
 expression whistle
 mouth mouth.whistle
 note note
+
+expression listen
+left slot.open
+right slot.open
+left.pupil pupil.wide
+right.pupil pupil.wide
+left.lid none
+right.lid none
+mouth mouth.listen
+sound sound
 
 expression binary
 left slot.open

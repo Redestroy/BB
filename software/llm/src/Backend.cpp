@@ -43,6 +43,56 @@ namespace bb::llm {
 			return json.dump(-1, ' ', false, Json::error_handler_t::replace);
 		}
 
+		std::vector<std::pair<std::string, std::string>> KeyHeaders(const BackendInfo &backend) {
+			if (backend.key_file.empty())
+				return {};
+			try {
+				return ReadKeyFile(backend.key_file);
+			} catch (const std::exception &e) {
+				throw NotSent(e.what());
+			}
+		}
+
+		// One channel of 16-bit samples, as a wav file.
+		std::string WavFile(int rate, const std::vector<std::int16_t> &sound) {
+			std::string file;
+			const auto number = [&file](std::size_t value, int bytes) {
+				for (int i = 0; i < bytes; ++i)
+					file += static_cast<char>(value >> (8 * i) & 0xFF);
+			};
+			const std::size_t size = sound.size() * 2, samples = static_cast<std::size_t>(rate);
+			file.reserve(size + 44);
+			file += "RIFF";
+			number(size + 36, 4);
+			file += "WAVEfmt ";
+			number(16, 4);
+			number(1, 2); // plain samples
+			number(1, 2); // channel
+			number(samples, 4);
+			number(samples * 2, 4);
+			number(2, 2);
+			number(16, 2);
+			file += "data";
+			number(size, 4);
+			for (const std::int16_t sample : sound)
+				number(static_cast<std::uint16_t>(sample), 2);
+			return file;
+		}
+
+		std::string Base64(const std::string &data) {
+			static const char *const kDigits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+			std::string text;
+			text.reserve((data.size() + 2) / 3 * 4);
+			for (std::size_t i = 0; i < data.size(); i += 3) {
+				unsigned bits = 0;
+				for (std::size_t j = i; j < i + 3; ++j)
+					bits = bits << 8 | (j < data.size() ? static_cast<unsigned char>(data[j]) : 0u);
+				for (std::size_t j = 0; j < 4; ++j)
+					text += j <= data.size() - i ? kDigits[bits >> (18 - 6 * j) & 63] : '=';
+			}
+			return text;
+		}
+
 		std::string OpenAiBody(const BackendInfo &backend, const Prompt &prompt) {
 			Json body = {
 			    {"model", backend.model},
@@ -139,13 +189,7 @@ namespace bb::llm {
 	Answer Ask(const BackendInfo &backend, const Prompt &prompt) {
 		HttpRequest request;
 		request.timeout = backend.timeout;
-		if (!backend.key_file.empty()) {
-			try {
-				request.headers = ReadKeyFile(backend.key_file);
-			} catch (const std::exception &e) {
-				throw NotSent(e.what());
-			}
-		}
+		request.headers = KeyHeaders(backend);
 		if (backend.claude) {
 			request.url = Url(backend, "/messages");
 			request.json = ClaudeBody(backend, prompt);
@@ -160,6 +204,27 @@ namespace bb::llm {
 		} catch (const Json::exception &) {
 			throw std::runtime_error("not an answer that BB understands");
 		}
+	}
+
+	std::string Transcribe(const BackendInfo &backend, int rate, const std::vector<std::int16_t> &sound, double &cost) {
+		HttpRequest request;
+		request.timeout = backend.timeout;
+		request.headers = KeyHeaders(backend);
+		request.url = Url(backend, "/audio/transcriptions");
+		Json body = {{"model", backend.model},
+		             {"language", "en"},
+		             {"input_audio", {{"data", Base64(WavFile(rate, sound))}, {"format", "wav"}}}};
+		// Not a setting, so that nobody forgets it: speech goes only to providers that keep nothing.
+		if (!backend.is_private)
+			body["provider"] = {{"zdr", true}};
+		request.json = Text(body);
+		const Json reply = Read(Send(request));
+		if (reply.contains("usage") && reply["usage"].is_object() && reply["usage"].contains("cost") &&
+		    reply["usage"]["cost"].is_number())
+			cost = reply["usage"]["cost"].get<double>();
+		if (!reply.contains("text") || !reply["text"].is_string())
+			throw std::runtime_error("not an answer that BB understands");
+		return reply["text"].get<std::string>();
 	}
 
 	std::int64_t MostTokensIn(const Prompt &prompt) {

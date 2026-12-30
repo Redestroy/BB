@@ -56,6 +56,11 @@ namespace bb::display {
 			return {};
 		}
 		scrolled_ = 0;
+		if (key.kind == Key::Kind::LISTEN) { // what is being typed stays
+			if (command_line_)
+				Print("> listen");
+			return Start("listen");
+		}
 		if (!input_.Press(key))
 			return {};
 
@@ -82,10 +87,14 @@ namespace bb::display {
 				last_ = "exit: this is the face already";
 			return {};
 		}
+		return Start(line);
+	}
+
+	Ui::Action Ui::Start(const std::string &line) {
 		typed_ = line;
 		output_.clear();
 		last_ = line + " ...";
-		return {Kind::RUN, line};
+		return {Action::Kind::RUN, line};
 	}
 
 	void Ui::SetKeyboard(bool connected) {

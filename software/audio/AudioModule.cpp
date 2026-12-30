@@ -20,20 +20,6 @@ namespace bb {
 			double seconds = 30;
 		};
 
-		// Always with a point, whatever the system's language.
-		double Number(const std::string &value, double least, double most) {
-			std::istringstream text(value);
-			text.imbue(std::locale::classic());
-			double number = 0;
-			if (!(text >> number) || !(text >> std::ws).eof() || !(number >= least && number <= most)) {
-				std::ostringstream expected;
-				expected.imbue(std::locale::classic());
-				expected << "expected a number from " << least << " to " << most;
-				throw std::runtime_error(expected.str());
-			}
-			return number;
-		}
-
 		AudioConfig ReadAudioConfig(const Agent &agent) {
 			AudioConfig config;
 			if (!std::filesystem::exists(agent.Path("audio.conf"))) // a config folder from before there was sound
@@ -43,16 +29,16 @@ namespace bb {
 					return [&config](const std::string &key, const std::string &value) {
 						if (key != "seconds")
 							throw std::runtime_error("unknown setting '" + key + "'");
-						config.seconds = Number(value, 5, 300);
+						config.seconds = ReadNumber(value, 5, 300);
 					};
 				if (header == "speech")
 					return [&config](const std::string &key, const std::string &value) {
 						if (key == "above")
-							config.speech.above = Number(value, 1, 60);
+							config.speech.above = ReadNumber(value, 1, 60);
 						else if (key == "quietest")
-							config.speech.quietest = Number(value, -90, 0);
+							config.speech.quietest = ReadNumber(value, -90, 0);
 						else if (key == "silence")
-							config.speech.silence = Number(value, 0.1, 10);
+							config.speech.silence = ReadNumber(value, 0.1, 10);
 						else
 							throw std::runtime_error("unknown setting '" + key + "'");
 					};
