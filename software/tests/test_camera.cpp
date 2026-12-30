@@ -500,7 +500,7 @@ TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {
 	};
 	CHECK(problem("[store]\nseconds = 1000\n") == "camera.conf line 2: expected a number from 1 to 120");
 	CHECK(problem("[motion]\nseconds = 3\n") == "camera.conf line 2: unknown setting 'seconds'");
-	CHECK(problem("[stream a-b]\n").find("the name of a stream is made of") != std::string::npos);
+	CHECK(problem("[stream a-b]\n").find("the name of a stream or tool is made of") != std::string::npos);
 	CHECK(problem("[stream a]\nurl = http://x\n") == "camera.conf line 2: url starts with rtsp:// or rtsps://");
 	CHECK(problem("[stream a]\nurl = rtsp://u:p@x/y\n") == "camera.conf line 2: no user or password in a url; use key_file");
 	CHECK(problem("[stream a]\nrate = 1\n") == "camera.conf: [stream a] has no url");
@@ -570,7 +570,7 @@ TEST_CASE_FIXTURE(Fixture, "look gives the display a picture") {
 	CHECK(agent->State().looks == 2);
 	CHECK(bb::ReadStatus(bb::WriteStatus(agent->State())).looks == 2);
 	CHECK(Run("look --on top").message == "no camera 'top' that BB can use; 'camera' lists them");
-	CHECK(Run("look here").message == "usage: look [--on CAMERA]");
+	CHECK(Run("look --on").message == "usage: look [--on CAMERA] [QUESTION]");
 
 	bb::Request request{"look raw", bb::Source::CLI};
 	request.network = true;
@@ -640,4 +640,55 @@ TEST_CASE_FIXTURE(Fixture, "photo leaves room on the disk") {
 	REQUIRE(Run("see a.jpg").ok);
 	CHECK(Run("photo x").message == "no photo saved: less than 1000000 MB would stay free on the disk");
 	CHECK_FALSE(fs::exists(path + "/kept/x.jpg"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "a tool gets a photo, and gives back text and a changed one") {
+	File("tool.sh", "cp \"$1\" \"$2\"; ls -ld \"$(dirname \"$1\")\" | cut -c1-10; echo 'faces: 2'; echo $1 > folder");
+	File("camera.local.conf", "[tool copy]\nrun = sh tool.sh {photo} {result}\nhelp = copies\n[tool words]\nrun = wc -c {photo}\n"
+	                          "[tool edges]\nrun = false {photo}\n[tool slow]\nrun = sh -c \"sleep 30\" sh {photo}\ntimeout = 1\n"
+	                          "[tool wrong]\nrun = sh -c \"echo no > $1\" sh {result} {photo}\n"
+	                          "[tool long]\nrun = yes {photo}\n");
+	File("show/1.jpg", Jpeg(320, 240, 100));
+	File("kept/desk.jpg", Jpeg(64, 48, 100));
+	Begin();
+	CHECK(Run("investigate").ok);
+	CHECK(lines[0] == "copy   copies");
+	CHECK(Run("investigate copy").message == "no picture from virtual_camera yet");
+	REQUIRE(Run("see show/1.jpg").ok);
+
+	CHECK(Run("investigate copy").ok);
+	CHECK(lines == Lines{"drwx------", "faces: 2"});
+	CHECK(agent->State().looks == 1);
+	CHECK(Run("look raw").ok);
+	bb::ShownPicture shown = bb::ReadShown(lines);
+	CHECK(shown.jpeg == Jpeg(320, 240, 100));
+	CHECK(shown.caption.find("copy  virtual_camera  ") == 0);
+	std::string photo;
+	std::ifstream(path + "/folder") >> photo;
+	CHECK(photo.find("/bb-tool-") != std::string::npos);
+	CHECK_FALSE(fs::exists(fs::path(photo).parent_path()));
+
+	for (const char *name : {"desk", "desk.jpg", "photos/desk.jpg"})
+		CHECK(Run(std::string("investigate copy ") + name).ok);
+	CHECK(Run("look raw").ok);
+	CHECK(bb::ReadShown(lines).caption == "copy  desk.jpg");
+	CHECK(bb::ReadShown(lines).jpeg == Jpeg(64, 48, 100));
+	CHECK(Run("investigate words --on virtual_camera").ok); // no changed photo, so nothing to show
+	CHECK(agent->State().looks == 4);
+
+	CHECK(Run("investigate edges").message == "edges: false failed with exit status 1");
+	CHECK(Run("investigate slow").message == "slow: sh took too long and was stopped");
+	CHECK(Run("investigate wrong").message.find("wrong made no usable photo: ") == 0);
+	CHECK(Run("investigate long").message == "long wrote too much and was stopped");
+	CHECK(Run("investigate none").message.find("no tool 'none'") == 0);
+	CHECK(Run("investigate copy nothing").message == "cannot read nothing.jpg: no such file");
+	CHECK(Run("investigate copy desk more").message.find("usage: ") == 0);
+	std::optional<bb::Result> network;
+	agent->Runner().Run(bb::Request{"investigate copy /etc/passwd.jpg", bb::Source::NETWORK, "", false, true}, {},
+	                    [&](const bb::Result &r) { network = r; });
+	REQUIRE(network);
+	CHECK_FALSE(network->ok);
+
+	File("camera.local.conf", "[tool blind]\nrun = true\n");
+	CHECK(Run("investigate").message == "camera.local.conf line 2: run needs {photo}, where the program finds the photo");
 }

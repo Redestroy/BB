@@ -12,14 +12,14 @@ namespace bb {
 	namespace {
 		namespace fs = std::filesystem;
 		constexpr std::uintmax_t kMostBytes = 20'000'000;
-
-		bool IsJpegName(const fs::path &file) {
-			std::string ending = file.extension().string();
-			std::transform(ending.begin(), ending.end(), ending.begin(),
-			               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return ending == ".jpg" || ending == ".jpeg";
-		}
 	} // namespace
+
+	bool IsJpegName(const std::string &name) {
+		std::string ending = fs::path(name).extension().string();
+		std::transform(ending.begin(), ending.end(), ending.begin(),
+		               [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+		return ending == ".jpg" || ending == ".jpeg";
+	}
 
 	std::vector<std::string> FindPictures(const std::string &path) {
 		std::error_code error;
@@ -32,7 +32,7 @@ namespace bb {
 		std::vector<std::string> files;
 		for (fs::directory_iterator at(path, error), end; !error && at != end; at.increment(error)) {
 			std::error_code gone;
-			if (at->is_regular_file(gone) && IsJpegName(at->path()))
+			if (at->is_regular_file(gone) && IsJpegName(at->path().string()))
 				files.push_back(at->path().string());
 		}
 		if (error)

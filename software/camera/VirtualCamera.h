@@ -34,6 +34,8 @@ namespace bb {
 		std::map<std::string, std::string> problems_;
 	};
 
+	// Whether it ends in .jpg or .jpeg.
+	bool IsJpegName(const std::string &name);
 	// The JPEG file itself, or those in a folder by name. Throws std::runtime_error when there are none.
 	std::vector<std::string> FindPictures(const std::string &path);
 	// Throws std::runtime_error for a file that is no JPEG picture.

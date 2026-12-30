@@ -66,7 +66,7 @@ namespace bb {
 				if (command == agent.Commands().All().end())
 					throw std::runtime_error("there is no command '" + name + "'");
 				// `do` inside `do` could go on for ever, and `yes` would be the model's own permission.
-				if (command->second.free_text || name == "yes" || name == "listen" || name.compare(0, 4, "llm ") == 0)
+				if (name == "do" || name == "ask" || name == "yes" || name == "listen" || name.compare(0, 4, "llm ") == 0)
 					throw std::runtime_error("a model can never use '" + name + "'");
 				config.commands[name] = level;
 			}

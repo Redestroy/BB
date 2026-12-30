@@ -95,7 +95,7 @@ python bb-sync.py FOLDER --to BB --watch    # keeps running, and sends each chan
 
 - **Files:** `play` and `task load` open only files in the [config folder](../config/README.md), the assets folder and the photos folder, also when they are steps of a task or behaviour that came over the network or is in the assets folder.
 - **Settings and programs:** files that a device sends go only into the assets folder, and BB runs none of them as a program.
-- **Pictures:** `look` and `photo` work, but a photo is saved only in the [photos folder](../camera/README.md#look-and-photo), and no picture is sent to a device.
+- **Pictures:** `look` and `photo` work, but a photo is saved only in the [photos folder](../camera/README.md#look-and-photo), and no picture is sent to a device. A device whose key may control BB can still learn what is in one, with `look QUESTION` and `investigate`, and can have it sent to a cloud model with `investigate --model`.
 - **Programs and addresses:** `exec` and `api` run only what `commands.conf` lists. If a program there has `arguments = yes`, devices can choose its arguments too.
 - **From the internet:** only local IPv4 addresses are let in (10.x, 172.16 to 172.31, 192.168.x and 169.254.x). A VPN such as ZeroTier often uses these ranges as well, so its members can reach the port, but they still need a key. Do not forward the port on your router: some routers make visitors look like local devices.
 

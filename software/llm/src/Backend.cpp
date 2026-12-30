@@ -93,12 +93,24 @@ namespace bb::llm {
 			return text;
 		}
 
+		// What the person says. Models read a picture best when it comes before the text.
+		Json Content(const Prompt &prompt, bool claude) {
+			if (prompt.picture.empty())
+				return prompt.text;
+			const std::string data = Base64(prompt.picture);
+			const Json picture =
+			    claude ? Json{{"type", "image"}, {"source", {{"type", "base64"}, {"media_type", "image/jpeg"}, {"data", data}}}}
+			           : Json{{"type", "image_url"}, {"image_url", {{"url", "data:image/jpeg;base64," + data}}}};
+			return Json::array({picture, {{"type", "text"}, {"text", prompt.text}}});
+		}
+
 		std::string OpenAiBody(const BackendInfo &backend, const Prompt &prompt) {
 			Json body = {
 			    {"model", backend.model},
 			    {"temperature", 0},
 			    {"max_tokens", prompt.max_tokens},
-			    {"messages", {{{"role", "system"}, {"content", prompt.system}}, {{"role", "user"}, {"content", prompt.text}}}},
+			    {"messages",
+			     {{{"role", "system"}, {"content", prompt.system}}, {{"role", "user"}, {"content", Content(prompt, false)}}}},
 			};
 			if (!prompt.schema.empty())
 				body["response_format"] = {
@@ -119,7 +131,7 @@ namespace bb::llm {
 			Json body = {{"model", backend.model},
 			             {"max_tokens", prompt.max_tokens},
 			             {"system", prompt.system},
-			             {"messages", Json::array({{{"role", "user"}, {"content", prompt.text}}})}};
+			             {"messages", Json::array({{{"role", "user"}, {"content", Content(prompt, true)}}})}};
 			if (!output.empty())
 				body["output_config"] = output;
 			if (backend.effort == "none")
@@ -229,6 +241,10 @@ namespace bb::llm {
 
 	std::int64_t MostTokensIn(const Prompt &prompt) {
 		// No token is shorter than a byte. The rest is for what a service adds around the texts.
-		return static_cast<std::int64_t>(prompt.system.size() + prompt.text.size() + prompt.schema.size() + 500);
+		const auto text = static_cast<std::int64_t>(prompt.system.size() + prompt.text.size() + prompt.schema.size() + 500);
+		if (prompt.picture.empty())
+			return text;
+		// Models count a token for 28x28 pixels or more, but some have a least number for any picture.
+		return text + std::int64_t{prompt.width} * prompt.height / (28 * 28) + 5000;
 	}
 } // namespace bb::llm

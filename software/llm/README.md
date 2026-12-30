@@ -18,6 +18,8 @@ bb run ask "why is the sky blue?"
 
 An answer is only text, which BB never runs. Each question stands alone: BB does not remember the one before. It gets no command output and no names, only the question.
 
+[`look QUESTION`](../camera/README.md#ask-about-a-picture) asks about what BB's camera sees.
+
 ## Set it up
 
 1. Install [Ollama](https://ollama.com) on a computer with a graphics card and get the model: `ollama pull qwen3.5:9b`. It needs about 6 GB of graphics memory; `qwen3.5:4b` needs less and makes more mistakes.
@@ -26,8 +28,8 @@ An answer is only text, which BB never runs. Each question stands alone: BB does
 
 ## What it may do
 
-- **At once:** `show`, `play`, `emote`, `scan`, `status`, `help`, `behaviour list` and `task start`, `pause`, `resume` and `stop`.
-- **After your `yes`:** `tree`, `task list`, `exec`, `api`, `task load`, `task select` and `behaviour load`. If one command of a text needs it, all of them wait.
+- **At once:** `show`, `play`, `emote`, `look`, `photo`, `scan`, `status`, `help`, `behaviour list` and `task start`, `pause`, `resume` and `stop`.
+- **After your `yes`:** `tree`, `task list`, `exec`, `api`, `task load`, `task select`, `behaviour load` and `investigate`. If one command of a text needs it, all of them wait.
 - **Never:** everything else.
 
 `yes` has to be the next command from the same input (terminal, keyboard or network), within 60 seconds. The lists are in [`llm.conf`](../config/llm.conf).
@@ -81,7 +83,9 @@ Without its key file, a backend is passed over. To use one by default, name it i
 
 ## What a model gets to know
 
-For `do`: the text, the commands it may use, and the names of faces, audio files, task files, programs and APIs. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
+For `do`: the text, the commands it may use, and the names of faces, audio files, task files, programs, APIs and tools for photos. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
+
+A picture goes only to a backend with `private = yes`, unless you name another one with [`investigate --model`](../camera/README.md#with-a-cloud-model).
 
 ## Code
 
