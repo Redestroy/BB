@@ -5,7 +5,8 @@ The agent reads these files when it runs. It finds this folder through `--config
 | File | Contents |
 | --- | --- |
 | [`bb.mrsd`](bb.mrsd) | BB's MRS device tree without anything connected ([format](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/04_Devices_and_Ports.md)) |
-| [`audio.conf`](audio.conf) | When [sound](../audio/README.md#settings) counts as speech, and how much of it BB remembers |
+| [`audio.conf`](audio.conf) | The microphone, when [sound](../audio/README.md#settings) counts as speech, and how much of it BB remembers |
+| `audio.local.conf` | Your own settings over those in `audio.conf`. Git ignores it |
 | [`commands.conf`](commands.conf) | What the commands `play`, `exec` and `api` may use |
 | `commands.local.conf` | Your own additions to `commands.conf`. Git ignores it |
 | [`display.conf`](display.conf) | How the [display](../display/README.md) looks, and which face goes with which command and state |

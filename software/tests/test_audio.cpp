@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -293,6 +294,104 @@ TEST_CASE_FIXTURE(Fixture, "a task can wait for speech") {
 	Start("hear speech.wav");
 	CHECK(Until([this] { return agent->State().task.succeeded == 1; }));
 	CHECK(Now() - before < 2);
+}
+
+// A USB microphone at card 1, and a program in place of arecord that brings `script`'s output.
+struct UsbFixture : Fixture {
+	std::string path_before = std::getenv("PATH");
+	explicit UsbFixture(const std::string &script = "cat \"$BB_TEST_SOUND\"; sleep 20") {
+		const std::string usb = "nothing/sys/bus/usb/devices/";
+		const auto file = [this](const std::string &name, const std::string &text) {
+			fs::create_directories(fs::path(path + "/" + name).parent_path());
+			File(name, text);
+		};
+		file(usb + "1-2/idVendor", "0d8c\n");
+		file(usb + "1-2/idProduct", "0014\n");
+		file(usb + "1-2/bDeviceClass", "00\n");
+		file(usb + "1-2/1-2:1.0/bInterfaceClass", "01\n");
+		file(usb + "1-2/1-2:1.0/sound/card1/number", "\n");
+		file("nothing/proc/asound/card1/pcm0c/info", "");
+		file("bin/amixer", "#!/bin/sh\necho \"$@\" > " + path + "/volume\nexit 1\n");
+		fs::permissions(path + "/bin/amixer", fs::perms::owner_all);
+		file("bin/arecord", "#!/bin/sh\necho \"$@\" > " + path + "/args\n" + script + "\n");
+		fs::permissions(path + "/bin/arecord", fs::perms::owner_all);
+		setenv("PATH", (path + "/bin:" + path_before).c_str(), 1);
+		setenv("BB_TEST_SOUND", (path + "/sound.raw").c_str(), 1);
+	}
+	~UsbFixture() { setenv("PATH", path_before.c_str(), 1); }
+};
+
+TEST_CASE_FIXTURE(UsbFixture, "a USB microphone fills the store") {
+	std::vector<std::int16_t> samples;
+	Append(samples, 0.1, 10, 48000);
+	Append(samples, 0.3, 5000, 48000);
+	samples.push_back(7);
+	std::string raw;
+	for (const std::int16_t sample : samples)
+		raw += Bytes(static_cast<std::uint16_t>(sample), 2);
+	File("sound.raw", raw.substr(0, raw.size() - 1)); // half a sample is still to come
+	File("audio.local.conf", "[microphone]\nvolume = 80\n");
+	Begin();
+	const auto heard = [this] { return bb::RecentAudio(agent->Head()).Between(0, 1e9); };
+	REQUIRE(Until([&] { return heard().samples.size() == samples.size() - 1; }));
+	samples.pop_back();
+	CHECK(heard().samples == samples);
+	CHECK(heard().rate == 48000);
+	CHECK(heard().End() <= Now());
+	CHECK(Until([&] { return World().Scalar("audio.speech_end", Now()).has_value(); }));
+	std::string args;
+	std::getline(std::ifstream(path + "/args"), args);
+	CHECK(args == "-q -D plughw:1,0 -t raw -f S16_LE -c 1 -r 48000 --buffer-time=500000 --period-time=50000");
+	std::getline(std::ifstream(path + "/volume"), args);
+	CHECK(args == "-q -c 1 sset Mic 80% cap");
+}
+
+TEST_CASE("microphone says what is wrong") {
+	SUBCASE("it fails, and is tried again") {
+		UsbFixture f("echo 'arecord: main:830: audio open error: Device or resource busy' >&2; exit 1");
+		f.Begin();
+		CHECK(f.Until([&] { return f.Run("microphone").ok && f.lines.at(0) != "microphone  hw:1,0  starts"; }));
+		CHECK(f.lines.at(0) == "microphone  hw:1,0  does not work: arecord: main:830: audio open error: Device or resource busy");
+		f.File("bin/arecord", "#!/bin/sh\nhead -c 9600 /dev/zero; sleep 20\n");
+		CHECK(f.Until([&] { return f.Run("microphone").ok && f.lines.at(0) == "microphone  hw:1,0  -90 dB, no speech"; }));
+	}
+	SUBCASE("no sound comes") {
+		UsbFixture f("sleep 20");
+		f.Begin();
+		CHECK(f.Until(
+		    [&] { return f.Run("microphone").ok && f.lines.at(0) == "microphone  hw:1,0  does not work: it gives no sound"; }));
+	}
+	SUBCASE("it is turned off, or another one") {
+		UsbFixture f;
+		f.File("audio.conf", "[microphone]\nuse = none\n");
+		f.Begin();
+		CHECK(f.Run("microphone").message == "[microphone] in audio.conf turns it off");
+		CHECK(f.lines == Lines{"microphone  hw:1,0  not used"});
+		f.File("audio.conf", "[microphone]\nuse = ear\n");
+		f.Begin();
+		CHECK(f.Run("microphone").message == "audio.conf names the microphone 'ear', which is not in the tree");
+		CHECK_FALSE(fs::exists(f.path + "/args"));
+	}
+	SUBCASE("there is none") {
+		Fixture f;
+		f.Begin();
+		CHECK(f.Run("microphone").message == "no microphone is connected; 'scan' looks for a new one");
+	}
+}
+
+TEST_CASE("a real microphone is deaf while BB hears a file") {
+	UsbFixture f("while :; do head -c 9600 /dev/zero; sleep 0.1; done");
+	std::vector<std::int16_t> samples;
+	Append(samples, 0.5, 5000, 48000);
+	f.File("speech.wav", Wav16(samples, 48000));
+	f.Begin();
+	REQUIRE(f.Until([&] { return bb::RecentAudio(f.agent->Head()).End() > 0; }));
+	f.Start("hear speech.wav");
+	const double before = f.Now();
+	REQUIRE(f.Until([&] { return f.result.has_value(); }));
+	const std::vector<std::int16_t> heard = bb::RecentAudio(f.agent->Head()).Between(before - 0.2, f.Now()).samples;
+	CHECK(std::search(heard.begin(), heard.end(), samples.begin() + 2400, samples.end() - 2400) != heard.end());
+	CHECK(f.lines.size() == 1);
 }
 
 TEST_CASE_FIXTURE(Fixture, "mistakes in audio.conf") {

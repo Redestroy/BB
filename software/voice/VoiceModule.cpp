@@ -115,7 +115,7 @@ namespace bb {
 					from_ = std::max(*start, from_); // someone may have been talking for long
 					stage_ = Stage::SPEECH;
 				} else if (Now() > deadline_)
-					return Result::Error("nobody spoke");
+					return Result::Error("nobody spoke; 'microphone' shows what BB hears");
 				return std::nullopt;
 			}
 

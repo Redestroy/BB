@@ -9,7 +9,21 @@ microphone node  --V_AUD views-->  AudioStore  the last 30 s of sound
 
 [`listen`](../voice/README.md) turns the recent sound into commands.
 
-There is no driver for a real microphone yet. The **virtual microphone** hears a file instead, so everything behind it can be tried:
+## Microphones
+
+BB listens to the first USB microphone that it finds. After plugging one in, run `scan`. Then `microphone` shows what BB hears:
+
+```sh
+bb run microphone
+microphone  hw:2,0  -62 dB, no speech
+```
+
+- **Too quiet?** Linux may have turned the microphone down. `volume = 100` in `audio.local.conf` turns it all the way up. Speech should reach about -30 dB, and has to be 12 dB louder than the room.
+- **It listens all the time**, but the sound only stays in memory for 30 seconds. It leaves BB only after a [cue](../voice/README.md#where-the-sound-goes). `use = none` turns the microphone off.
+- **One program at a time:** while BB listens, no other program can record from this microphone. "Device or resource busy" means that another one does.
+- The sound comes from `arecord`, in the package `alsa-utils`.
+
+The **virtual microphone** hears a file, so everything behind the microphone can be tried without one. A real one is ignored meanwhile:
 
 ```sh
 bb run hear assets/voice/hello.wav
@@ -43,10 +57,13 @@ A_1: A_RUN "show 'I hear you'"/
 
 ## Settings
 
-In [`audio.conf`](../config/audio.conf). They are read when the agent starts.
+In [`audio.conf`](../config/audio.conf). Your own go in `audio.local.conf`, which wins. They are read when the agent starts.
 
 | Setting | Meaning |
 | --- | --- |
+| `[microphone]` `use` | `auto` for the first microphone that is connected, the name of one in the `tree`, or `none` |
+| `rate` | Samples a second. Linux converts when the microphone cannot do it itself |
+| `volume` | How far the microphone is turned up, from 0 to 100. Left out: BB does not change it |
 | `[store]` `seconds` | How much sound BB remembers, from 5 to 300. It stays in memory and is never written to the SD card |
 | `[speech]` `above` | How many dB louder than the room speech has to be |
 | `quietest` | Below this many dB, nothing is speech |
@@ -56,7 +73,7 @@ In [`audio.conf`](../config/audio.conf). They are read when the agent starts.
 
 - **Recent sound:** `RecentAudio(agent.Head()).Between(from, to)` in [`Audio.h`](include/bb/Audio.h) gives the sound between two times, such as `audio.speech_start` and `audio.speech_end`.
 - **Another algorithm** for the raw sound is one more view processor that subscribes to `V_AUD`. A module adds it with `HeadNode::AddProcessor`. [`Processors.h`](Processors.h) has the two that are there.
-- **Another microphone** is a class derived from `MicrophoneNode`. Nothing behind it changes. BB can listen to only one at a time so far, so choosing between several is still to do.
+- **Another microphone** is a class derived from `MicrophoneNode`. Nothing behind it changes. [`AlsaMicrophone.h`](AlsaMicrophone.h) is the one for USB. Only one may give sound at a time, because the store mixes nothing.
 - **Why the sound is not a world field:** MRS fields hold single values. So the views carry the sound, and the store keeps it beside the world model.
 
 `V_AUD` is not in MRS. Its first value is the number of samples a second, and the rest are the samples.

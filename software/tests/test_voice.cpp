@@ -292,7 +292,7 @@ TEST_CASE("um is not the end") {
 TEST_CASE("there is an end to waiting and to talking") {
 	Server server({"one", "two"});
 	Fixture f(server, "use = pc\nlongest = 1\n");
-	CHECK(f.Run("listen").message == "nobody spoke");
+	CHECK(f.Run("listen").message == "nobody spoke; 'microphone' shows what BB hears");
 	CHECK(server.heard == 0);
 	f.File("long.wav", Speech({3}));
 	CHECK_FALSE(f.Say("long.wav").ok);
@@ -359,7 +359,7 @@ TEST_CASE("BB does not listen to itself, or twice at once") {
 	CHECK(f.Run("listen").message == "BB is listening already");
 	SUBCASE("cancelled, it can listen again") {
 		f.agent->Runner().Cancel(id);
-		CHECK(f.Run("listen").message == "nobody spoke");
+		CHECK(f.Run("listen").message == "nobody spoke; 'microphone' shows what BB hears");
 	}
 	SUBCASE("sound that starts later ends it") {
 		f.agent->Runner().Run("play say.wav", bb::Source::CLI, {}, {});
@@ -385,5 +385,5 @@ TEST_CASE("mistakes in voice.conf") {
 	CHECK(problem("[ear]\n") == "voice.local.conf line 1: a section is [service NAME] or [listen]");
 	fs::copy_file(std::string(BB_SOURCE_DIR) + "/config/voice.conf", f.folder + "/voice.conf",
 	              fs::copy_options::overwrite_existing);
-	CHECK(problem("[listen]\nwait = 1\n") == "nobody spoke");
+	CHECK(problem("[listen]\nwait = 1\n") == "nobody spoke; 'microphone' shows what BB hears");
 }
