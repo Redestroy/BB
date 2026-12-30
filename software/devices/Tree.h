@@ -9,6 +9,7 @@
 #include <mrs/port/Port.h>
 
 #include "Scan.h"
+#include "bb/HeadNode.h"
 
 namespace bb {
 	// One line of config/ports.txt, which explains the fields.
@@ -27,8 +28,10 @@ namespace bb {
 	inline constexpr const char *kOutside = "external";
 
 	// `base` (config/bb.mrsd) with a node for every part. Parts on internal ports, and the display or camera that belongs
-	// on an internal HDMI or CSI port, go inside; the rest go outside. Throws when `base` is not usable.
-	std::string TreeDefinition(const std::string &base, const std::vector<BoardPort> &ports, const std::vector<Part> &parts);
+	// on an internal HDMI or CSI port, go inside; the rest go outside, and so do the sensors on the network. Throws when
+	// `base` is not usable.
+	std::string TreeDefinition(const std::string &base, const std::vector<BoardPort> &ports, const std::vector<Part> &parts,
+	                           const std::vector<NetworkSensor> &network = {});
 
 	// Adds the node types, one for each Part::type: "keyboard" is `keyboard.linux`. A node is available when something is
 	// connected to its port. They have no MRS capabilities yet: a driver for one adds what it can do.

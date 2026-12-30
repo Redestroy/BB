@@ -350,7 +350,7 @@ struct WebcamFixture : Fixture {
 		File(usb + address + ":1.0/video4linux/video" + std::to_string(number) + "/name", "x\n");
 	}
 	void Program(const std::string &script) {
-		File("bin/gst-launch-1.0", "#!/bin/sh\necho \"$@\" >> " + path + "/args\n" + script + "\n");
+		File("bin/gst-launch-1.0", "#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + path + "/args\n" + script + "\n");
 		fs::permissions(path + "/bin/gst-launch-1.0", fs::perms::owner_all);
 	}
 	std::string Camera() {
@@ -432,6 +432,55 @@ TEST_CASE_FIXTURE(WebcamFixture, "which cameras are in use") {
 	}
 }
 
+TEST_CASE_FIXTURE(WebcamFixture, "a camera that sends a stream") {
+	const std::string stream = "[stream robot_eye]\nurl = rtsp://192.0.2.20/a b\n";
+	const std::string end = " ! application/x-rtp,media=video ! decodebin ! videorate drop-only=true ! "
+	                        "video/x-raw(ANY),framerate=50/10 ! ";
+	SUBCASE("beside a webcam, with a login") {
+		File("camera.local.conf", stream + "key_file = " + path + "/key\nwidth = 320\n");
+		File("key", "user: bb\npassword: a \"b\" \\c\n");
+		fs::permissions(path + "/key", fs::perms(0600));
+		Begin();
+		REQUIRE(Until([this] { return World().Has("camera.robot_eye.light") && World().Has("camera.camera.light"); }));
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  main  640x480, light 50 %, no motion",
+		                     "robot_eye  640x480, light 50 %, no motion"});
+		std::ifstream file(path + "/args");
+		const std::string args(std::istreambuf_iterator<char>(file), {});
+		CHECK(args.find("rtspsrc location=\"rtsp://192.0.2.20/a b\" protocols=tcp latency=200 user-id=\"bb\" "
+		                "user-pw=\"a \\\"b\\\" \\\\c\"" +
+		                end) != std::string::npos);
+		CHECK(args.find("video/x-raw,width=320,pixel-aspect-ratio=1/1 ! jpegenc ! fdsink") != std::string::npos);
+		CHECK(Run("tree").ok);
+		CHECK(lines.back() == "    robot_eye           RTSP stream");
+		CHECK(agent->Head().Definition().find("192.0.2") == std::string::npos);
+	}
+	SUBCASE("alone") {
+		fs::remove_all(path + "/nothing/sys");
+		File("camera.local.conf", stream);
+		Program("echo 'Unauthorized (401)' >&2; exit 1");
+		Begin();
+		CHECK(Until([this] {
+			return Camera() ==
+			       "robot_eye  main  does not work: it wants a user and password; camera/README.md says where to put them";
+		}));
+	}
+	SUBCASE("it ends") {
+		fs::remove_all(path + "/nothing/sys");
+		File("camera.local.conf", stream);
+		Program("echo 'NvMMLiteOpen : Block : BlockType = 261' >&2; cat \"$BB_TEST_PICTURE\"; sleep 0.3");
+		Begin();
+		CHECK(Until([this] { return Camera() == "robot_eye  main  does not work: the stream ended"; }));
+	}
+	SUBCASE("the key file is not there") {
+		File("camera.local.conf", stream + "key_file = /nowhere/key\n[camera]\nuse = robot_eye\n");
+		Begin();
+		CHECK(
+		    Until([this] { return Camera().find("does not work: cannot read the key file /nowhere/key") != std::string::npos; }));
+		CHECK(lines[1] == "camera  not used");
+	}
+}
+
 TEST_CASE_FIXTURE(Fixture, "a camera on CSI is listed, though BB cannot use it yet") {
 	File("nothing/sys/class/video4linux/video0/name", "vi-output, imx219 7-0010\n");
 	Begin();
@@ -451,6 +500,11 @@ TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {
 	};
 	CHECK(problem("[store]\nseconds = 1000\n") == "camera.conf line 2: expected a number from 1 to 120");
 	CHECK(problem("[motion]\nseconds = 3\n") == "camera.conf line 2: unknown setting 'seconds'");
+	CHECK(problem("[stream a-b]\n").find("the name of a stream is made of") != std::string::npos);
+	CHECK(problem("[stream a]\nurl = http://x\n") == "camera.conf line 2: url starts with rtsp:// or rtsps://");
+	CHECK(problem("[stream a]\nurl = rtsp://u:p@x/y\n") == "camera.conf line 2: no user or password in a url; use key_file");
+	CHECK(problem("[stream a]\nrate = 1\n") == "camera.conf: [stream a] has no url");
+	CHECK(problem("[stream commands]\nurl = rtsp://x\n") == "the device tree has another 'commands' already");
 	CHECK(problem("[eye]\n") == "camera.conf line 1: unknown section [eye]");
 	CHECK(problem("# nothing\n") == "");
 	fs::remove(path + "/camera.conf");

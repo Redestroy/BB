@@ -99,6 +99,7 @@ bb
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
 - **`commands`** is not hardware. It takes the BB commands in tasks, as an MRS actuator.
 - **`virtual_microphone`** and **`virtual_camera`** are not hardware either. They [hear](audio/README.md) and [see](camera/README.md) files.
+- **[Cameras on the network](camera/README.md#a-camera-on-the-network)** come from `camera.local.conf`, because no port scan finds them. A module adds such a sensor with `HeadNode::AddNetworkSensor`.
 - **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
 - **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
 - **Unknown devices** are listed with their USB number. Serial numbers are never read.

@@ -1,5 +1,6 @@
 #pragma once
 // Cameras whose pictures come from the program gst-launch-1.0 (GStreamer), so that one that hangs cannot stop BB.
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -40,6 +41,10 @@ namespace bb {
 		virtual std::vector<std::string> Pipeline() const = 0;
 		// From what the program wrote before it ended.
 		virtual std::string Explain(const std::string &errors) const;
+		// Seconds without a picture that are a failure. Some webcams need a few to start.
+		virtual double Patience() const { return 8; }
+		// Whether the program that runs, or ended last, has given a picture.
+		bool GavePictures() const { return first_.has_value(); }
 
 	  private:
 		bool open_ = false;
@@ -71,5 +76,30 @@ namespace bb {
 
 	  private:
 		WebcamSettings settings_;
+	};
+
+	struct StreamSettings {
+		std::string url;      // rtsp:// or rtsps://, without a login
+		std::string key_file; // with the lines `user: NAME` and `password: WORD`, or empty
+		double width = 640;   // pixels; the height follows from the shape of the picture
+		double rate = 5;      // pictures a second
+	};
+	// The streams in camera.conf, by the name of their camera.
+	using Streams = std::map<std::string, StreamSettings>;
+
+	// A camera that sends its pictures over the network as an RTSP stream, such as one of a robot.
+	class StreamCameraNode : public PipelineCameraNode {
+	  public:
+		static constexpr const char *kType = "camera.stream";
+
+		explicit StreamCameraNode(std::shared_ptr<const Streams> streams) : streams_(std::move(streams)) {}
+
+	  protected:
+		std::vector<std::string> Pipeline() const override;
+		std::string Explain(const std::string &errors) const override;
+		double Patience() const override { return 20; } // a stream can begin with seconds that make no picture yet
+
+	  private:
+		const std::shared_ptr<const Streams> streams_;
 	};
 } // namespace bb

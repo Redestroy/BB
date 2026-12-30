@@ -1,4 +1,6 @@
 // Pictures: the cameras, the processors of V_IMG views, see and camera.
+#include <algorithm>
+#include <cctype>
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
@@ -26,9 +28,38 @@ namespace bb {
 			double seconds = 10, megabytes = 8;
 			MotionSettings motion;
 			WebcamSettings webcam;
+			Streams streams;
 			double rate = 5;        // pictures a second of a virtual camera
 			double keep_free = 500; // MB on the disk with the photos
 		};
+
+		std::string StreamName(const std::string &name) {
+			const auto plain = [](unsigned char c) { return std::isalnum(c) || c == '_'; };
+			if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0])) ||
+			    !std::all_of(name.begin(), name.end(), plain))
+				throw std::runtime_error("the name of a stream is made of letters, digits and _, and starts with no digit");
+			return name;
+		}
+
+		void SetStream(StreamSettings &stream, const std::string &key, const std::string &value) {
+			if (key == "url") {
+				const std::size_t host = value.find("://") + 3;
+				if ((value.compare(0, 7, "rtsp://") != 0 && value.compare(0, 8, "rtsps://") != 0) || host == value.size())
+					throw std::runtime_error("url starts with rtsp:// or rtsps://");
+				if (value.substr(host, value.find('/', host) - host).find('@') != std::string::npos)
+					throw std::runtime_error("no user or password in a url; use key_file");
+				stream.url = value;
+			} else if (key == "key_file") {
+				stream.key_file = HomePath(value);
+				if (stream.key_file.empty() || stream.key_file[0] != '/')
+					throw std::runtime_error("key_file starts with / or ~/");
+			} else if (key == "width")
+				stream.width = ReadNumber(value, 16, 8192);
+			else if (key == "rate")
+				stream.rate = ReadNumber(value, 0.5, 20);
+			else
+				throw std::runtime_error("unknown setting '" + key + "'");
+		}
 
 		CameraConfig ReadCameraConfig(const Agent &agent) {
 			CameraConfig config;
@@ -43,16 +74,19 @@ namespace bb {
 			    {"motion", "difference", &config.motion.difference, 1, 100},
 			    {"motion", "area", &config.motion.area, 0.1, 100},
 			    {"motion", "still", &config.motion.still, 0.1, 60},
-			    {"virtual", "rate", &config.rate, 0.1, 20},
+			    {"virtual", "rate", &config.rate, 0.5, 20},
 			    {"webcam", "width", &config.webcam.width, 16, 8192},
 			    {"webcam", "height", &config.webcam.height, 16, 8192},
-			    {"webcam", "rate", &config.webcam.rate, 0.1, 20},
+			    {"webcam", "rate", &config.webcam.rate, 0.5, 20},
 			    {"photo", "keep_free", &config.keep_free, 0, 1e6},
 			};
 			for (const std::string file : {"camera.conf", "camera.local.conf"}) {
 				if (!std::filesystem::exists(agent.Path(file))) // or a config folder from before there were cameras
 					continue;
 				ReadConfigFile(agent, file, [&](const std::string &header) -> SetValue {
+					if (header.compare(0, 7, "stream ") == 0)
+						return [&stream = config.streams[StreamName(header.substr(7))]](
+						           const std::string &key, const std::string &value) { SetStream(stream, key, value); };
 					if (header != "camera" && header != "store" && header != "motion" && header != "virtual" &&
 					    header != "photo" && header != "webcam")
 						throw std::runtime_error("unknown section [" + header + "]");
@@ -74,6 +108,9 @@ namespace bb {
 					};
 				});
 			}
+			for (const auto &[name, stream] : config.streams)
+				if (stream.url.empty())
+					throw std::runtime_error("camera.conf: [stream " + name + "] has no url");
 			return config;
 		}
 
@@ -138,6 +175,10 @@ namespace bb {
 				HeadNode &head = agent.Head();
 				head.Devices().Add(VirtualCameraNode::kType, [this] { return std::make_unique<VirtualCameraNode>(slides_); });
 				head.Devices().Add(WebcamNode::kType, [webcam = config.webcam] { return std::make_unique<WebcamNode>(webcam); });
+				const auto streams = std::make_shared<const Streams>(config.streams);
+				head.Devices().Add(StreamCameraNode::kType, [streams] { return std::make_unique<StreamCameraNode>(streams); });
+				for (const auto &entry : *streams)
+					head.AddNetworkSensor({entry.first, StreamCameraNode::kType, "RTSP stream"});
 				head.AddProcessor([store] { return std::make_unique<PictureProcessor>(store); });
 				head.AddProcessor([this, motion = config.motion] { return std::make_unique<SceneProcessor>(motion, main_); });
 				agent.Commands().Add({"see", "[--on CAMERA] FILE",
@@ -177,6 +218,10 @@ namespace bb {
 					}
 				if (use_ == kAuto && first)
 					(main ? main : first)->Open();
+				for (MRS::Device::DeviceNode *node : agent.Head().Robot().tree.Nodes())
+					if (auto *stream = dynamic_cast<StreamCameraNode *>(node);
+					    stream && (use_ == kAuto || names.count(stream->LocalName())))
+						stream->Open();
 				ChooseMain(agent);
 			}
 
