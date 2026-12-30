@@ -760,10 +760,6 @@ TEST_CASE_FIXTURE(Fixture, "warn watches until it is stopped") {
 	CHECK_FALSE(Run("warn stop motion").ok);
 	CHECK(Run("warn stop").ok);
 	CHECK(Run("warn stop").message == "nothing is watched");
-	// It leaves the display after a while.
-	for (int i = 0; i < 4 && !agent->State().message.empty(); ++i)
-		Until([this] { return agent->State().message.empty(); });
-	CHECK(agent->State().message.empty());
 
 	REQUIRE(Run("warn crowd").ok); // its tool looks at the newest picture
 	REQUIRE(Until([this] { return agent->State().warnings == 2; }));
@@ -779,6 +775,11 @@ TEST_CASE_FIXTURE(Fixture, "warn watches until it is stopped") {
 	const auto runs = fs::file_size(path + "/runs");
 	Until([this, end = Now() + 2]() { return Now() > end; });
 	CHECK(fs::file_size(path + "/runs") <= runs + 2);
+
+	// It leaves the display after a while.
+	for (int i = 0; i < 4 && !agent->State().message.empty(); ++i)
+		Until([this] { return agent->State().message.empty(); });
+	CHECK(agent->State().message.empty());
 
 	File("camera.local.conf", "[warning x]\ncondition = a.b\ntool = none\n");
 	CHECK(Run("warn x").message == "camera.conf: [warning x] names no [tool ...] of camera.conf");
