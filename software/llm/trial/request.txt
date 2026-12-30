@@ -4,7 +4,8 @@ command	behaviour load		reads the behaviour libraries again, after a .mrsb file 
 command	emote	[FACE]	shows a face; without FACE, the one that matches BB's state
 command	exec	[NAME] [ARGUMENT ...]	runs a program from commands.conf; without NAME, lists them
 command	help	[COMMAND]	lists the commands
-command	look	[--on CAMERA]	shows the newest picture of a camera on BB's display
+command	investigate	[TOOL] [--on CAMERA] [PHOTO]	runs a photo, or the newest picture of a camera, through a program; without TOOL, lists them
+command	look	[--on CAMERA] [QUESTION]	shows the newest picture of a camera on BB's display, or answers QUESTION from what BB sees now
 command	photo	[--on CAMERA] [FILE]	takes a photo: saves the newest picture of a camera in the photos folder
 command	play	[--on SPEAKER] FILE	plays an audio file
 command	scan		looks for connected devices and updates the device tree
@@ -21,5 +22,6 @@ command	tree		shows the device tree: what is connected to BB
 names	emote	FACE	idle	whistle	binary	question	serious	scan	blink	cold	hot	stress1	stress2	stress3	tired	asleep
 names	play	FILE	assets/sounds/hello.wav	assets/sounds/alarm.wav	assets/sounds/bell.mp3
 names	task load	FILE	tasks/demo.mrst	tasks/commands.mrst	assets/tasks/morning.mrst
+names	investigate	TOOL	edges (draws the edges of everything in the picture)	faces (finds faces and draws a box around each)
 names	exec	NAME	disk (free space on the SD card)	memory (free memory in MB)
 backend	-	openai	-	-		30	private		0	0

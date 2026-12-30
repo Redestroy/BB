@@ -88,7 +88,7 @@ url = http://192.0.2.10:11434/v1
 | `model` | The model's name there |
 | `effort` | How much the model thinks before it answers. `none` is fastest, but some models, such as Gemini 3.1, do not take it. Left out: as the model does by itself |
 | `timeout` | Seconds for a whole answer, with the time to load the model; else 30 |
-| `private` | `yes` for a server of your own: BB checks that it answers before each request, and tells it the names of displays and speakers. Else `no` |
+| `private` | `yes` for a server of your own: BB checks that it answers before each request, tells it the names of displays and speakers, and lets it answer questions about [pictures](../camera/README.md#ask-about-a-picture). Else `no` |
 | `key_file` | A file with the header line that holds the key, as for an API above. Needs `https://` unless the server is on this machine |
 | `price` | Dollars for a million tokens, in and out, such as `0.10 0.50`. Needed unless `private = yes`; `0 0` is for a free one |
 

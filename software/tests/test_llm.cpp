@@ -651,6 +651,70 @@ TEST_CASE("ask answers in words and shows them") {
 	CHECK(Contains(f.Error("ask " + std::string(9000, 'x')), "longer than 8000"));
 }
 
+namespace {
+	// The start of a JPEG file is enough: nothing here unpacks it, only its size is read.
+	std::string SmallJpeg() {
+		return std::string(
+		    "\xFF\xD8\xFF\xC0\x00\x0B\x08\x00\x10\x00\x20\x01\x01\x11\x00\xFF\xDA\x00\x08\x01\x01\x00\x00\x3F\x00\xFF\xD9", 27);
+	}
+	const std::string kJpegBase64 = "/9j/wAALCAAQACABAREA/9oACAEBAAA/AP/Z";
+} // namespace
+
+TEST_CASE("a picture goes only to a private model, or the one that is named") {
+	Model pc("A red ball."), cloud("A ball, I think.");
+	Fixture f(Backend("pc", pc.url) + Backend("cloud", cloud.url, "price = 1 5\n") +
+	          Backend("claude", cloud.url, "price = 1 5\ntype = claude\n") + "[route command]\nuse = cloud, pc\n" + kLevels);
+	setenv("BB_PHOTOS", (f.folder + "/photos").c_str(), 1);
+	f.agent = std::make_unique<bb::Agent>(f.folder, bb::MakeModules());
+	unsetenv("BB_PHOTOS");
+	f.File("photos/ball.jpg", SmallJpeg());
+
+	CHECK(Contains(f.Error("look what's there?"), "no picture from virtual_camera yet"));
+	REQUIRE(f.Run("see photos/ball.jpg").ok);
+	bb::Result result = f.Run("look what's there?", bb::Source::KEYBOARD);
+	CHECK(result.message == "answered by pc");
+	CHECK(f.lines == Lines{"A red ball."});
+	CHECK(f.agent->State().message == "A red ball.");
+	CHECK(f.agent->State().looks == 1);
+	Json content = pc.Last()["messages"][1]["content"];
+	CHECK(content[0]["image_url"]["url"] == "data:image/jpeg;base64," + kJpegBase64);
+	CHECK(content[1]["text"] == "what's there?");
+	CHECK(f.Run("look --on virtual_camera is it red?").ok);
+	CHECK(pc.Last()["messages"][1]["content"][1]["text"] == "is it red?");
+
+	// Not even when the private one fails, or was not the first choice.
+	pc.Answer("", 500);
+	CHECK(Contains(f.Error("look what is it?"), "no language model answered: pc: "));
+	REQUIRE(f.Run("llm use question cloud").ok);
+	CHECK_FALSE(f.Run("look what is it?").ok);
+	CHECK(cloud.requests == 0);
+
+	result = f.Run("investigate --model cloud ball \"what is this?\"");
+	CHECK(result.message == "answered by cloud");
+	content = cloud.Last()["messages"][1]["content"];
+	CHECK(content[0]["type"] == "image_url");
+	CHECK(content[1]["text"] == "what is this?");
+	CHECK(f.Run("investigate --model claude photos/ball.jpg").ok);
+	content = cloud.Last()["messages"][0]["content"];
+	CHECK(content[0]["source"] == Json{{"type", "base64"}, {"media_type", "image/jpeg"}, {"data", kJpegBase64}});
+	CHECK(content[1]["text"] == "What is in this picture?");
+	CHECK(f.Run("investigate --model cloud is it a ball").ok); // the newest picture of the camera
+	CHECK(cloud.Last()["messages"][1]["content"][1]["text"] == "is it a ball");
+	CHECK(cloud.requests == 3);
+	CHECK(Contains(f.Error("investigate --model none"), "no language model 'none'"));
+	CHECK(Contains(f.Error("investigate --model cloud", bb::Source::LLM), "may not choose"));
+	CHECK(cloud.requests == 3);
+}
+
+TEST_CASE("without a private model, look answers no question") {
+	Model cloud("x");
+	Fixture f(Backend("cloud", cloud.url, "price = 1 5\n") + "[route command]\nuse = cloud\n" + kLevels);
+	f.File("ball.jpg", SmallJpeg());
+	REQUIRE(f.Run("see ball.jpg").ok);
+	CHECK(Contains(f.Error("look what is it?"), "private = yes"));
+	CHECK(cloud.requests == 0);
+}
+
 TEST_CASE("an answer is never run") {
 	Model model(Commands({{"emote", "serious"}}));
 	Fixture f(model);

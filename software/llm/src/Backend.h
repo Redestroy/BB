@@ -11,6 +11,8 @@ namespace bb::llm {
 		std::string system, text;
 		std::string schema; // the JSON schema of the answer, or empty for plain text
 		int max_tokens = 1000;
+		std::string picture; // a JPEG file that the text is about, or empty
+		int width = 0, height = 0;
 	};
 	struct Answer {
 		std::string text;

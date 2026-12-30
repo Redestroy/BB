@@ -7,7 +7,8 @@
 
 namespace bb::llm {
 	namespace {
-		constexpr long kMaxSamples = 6'000'000; // a minute at 96000 a second, and some more
+		constexpr long kMaxSamples = 6'000'000;  // a minute at 96000 a second, and some more
+		constexpr long kMaxPicture = 20'000'000; // bytes
 
 		// Always with a point, whatever the system's language.
 		double Number(const std::string &text) {
@@ -57,11 +58,23 @@ namespace bb::llm {
 				if (!in.read(reinterpret_cast<char *>(request.sound.data()), bytes))
 					throw std::runtime_error("some of the sound is missing");
 				break;
+			} else if (kind == "picture" && fields.size() == 4) {
+				request.width = std::stoi(fields[1]);
+				request.height = std::stoi(fields[2]);
+				const long bytes = std::stol(fields[3]);
+				if (request.width < 1 || request.height < 1 || bytes < 1 || bytes > kMaxPicture)
+					throw std::runtime_error("cannot use this picture");
+				request.picture.resize(static_cast<std::size_t>(bytes));
+				if (!in.read(request.picture.data(), bytes))
+					throw std::runtime_error("some of the picture is missing");
+				break;
 			} else
 				throw std::runtime_error("cannot read the line '" + kind + "'");
 		}
 		if ((request.text.empty() && request.sound.empty()) || request.backends.empty())
 			throw std::runtime_error("a request needs a text or sound, and a backend");
+		if (!request.picture.empty() && (request.text.empty() || !request.commands.empty()))
+			throw std::runtime_error("a picture needs a question about it");
 		return request;
 	}
 } // namespace bb::llm

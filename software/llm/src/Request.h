@@ -13,6 +13,8 @@
 //   sound <samples a second> <samples>                                 speech to turn into text, in place of `text`. The
 //                                                                      last line; the samples follow, with 16 bits each.
 //                                                                      <price in> is then dollars for an hour of sound
+//   picture <width> <height> <bytes>                                   what the text asks about: a JPEG file, which follows
+//                                                                      this last line
 //
 // The answer:
 //
@@ -57,6 +59,8 @@ namespace bb::llm {
 		Limits limits;
 		int rate = 0; // samples a second of `sound`, or 0 when there is a text
 		std::vector<std::int16_t> sound;
+		std::string picture; // a JPEG file, or empty
+		int width = 0, height = 0;
 	};
 
 	// Throws std::runtime_error for a line that it does not know.

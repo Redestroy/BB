@@ -6,6 +6,7 @@
 Needs Python 3.8 or newer and an OpenAI-style server, by default Ollama on this computer. Uses no keys.
 """
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -64,7 +65,7 @@ for model in options.models:
         except Exception as error:  # noqa: BLE001, any failure is a wrong answer
             got = f"error: {error}"
         rows.append({"language": language, "text": text, "expected": expected, "got": got,
-                     "ok": plain(got) in [plain(e) for e in expected], "seconds": round(seconds, 2),
+                     "ok": any(fnmatch.fnmatchcase(plain(got), plain(e)) for e in expected), "seconds": round(seconds, 2),
                      "in": usage.get("prompt_tokens", 0), "out": usage.get("completion_tokens", 0)})
     report[model] = {"first_load_seconds": round(first, 1), "rows": rows}
     print(f"\n{model}: first answer with loading {first:.1f} s")

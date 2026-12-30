@@ -74,6 +74,57 @@ bb run photo desk      # as photos/desk.jpg; snap does the same as photo
 - **Another camera:** `look --on NAME`, and the same for `photo`.
 - **Tasks** can use all three commands, and `do` can use `look` and `photo`.
 
+## Ask about a picture
+
+```sh
+bb run look "what is on the table?"
+> A red mug and an open notebook.
+```
+
+The picture appears on the display, and the answer below it. Only the language models with `private = yes` in [`llm.conf`](../config/README.md#llmconf) get the picture, so it stays in your network. The model has to be one that takes pictures; `qwen3.5:9b` is. On an RTX 4060 an answer took about a second, and 25 seconds when the model had to load first. The question is about one picture, and BB does not remember the last one.
+
+**Do not trust it with small text.** In a test it made up the name on a badge that was too small to read, and asking it not to guess did not help.
+
+## Run a photo through a program
+
+`investigate` gives a photo to a program on the Jetson. The program gives back text and, if it wants, a changed photo, which BB shows on its display:
+
+```sh
+bb run investigate                # lists the programs
+bb run investigate faces          # the newest picture
+> faces: 1
+> face: left, 18 % of the width
+bb run investigate edges desk     # the photo photos/desk.jpg
+```
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `faces` | Finds faces and draws a box around each. It does not know whose they are | OpenCV for Python 3, which JetPack has |
+| `edges` | Draws the edges of everything | GStreamer |
+
+Add your own in `camera.local.conf`. No restart is needed:
+
+```ini
+[tool plants]
+run = python3 /home/me/plants/find.py {photo} {result}
+timeout = 60
+help = names the plants in the picture
+```
+
+- **`{photo}`** is a `.jpg` file for the program to read. **`{result}`** is where it can write a changed one, also as `.jpg`. Both are in memory and are deleted when it ends.
+- **What it prints** is the text. When it ends with an error, `investigate` fails.
+- **No shell** is involved. The program runs in the config folder, so relative paths start there.
+- **From `do`,** it needs your `yes`.
+
+### With a cloud model
+
+```sh
+bb run investigate --model haiku "what kind of plant is this?"
+bb run investigate --model haiku desk.jpg "is the lamp on?"
+```
+
+**This is the only way a picture leaves your network,** and only a person, a task or a device with a key that may control BB can use it: a language model behind `do` cannot. `NAME` is a backend in `llm.conf`, and [its limits](../llm/README.md#paid-services) count. Without a question it says what is in the picture.
+
 ## Several cameras
 
 - **The main camera** is the one that commands and fields mean when they name none. With `main = auto` it is the first real camera in use. Without one, it is the virtual camera that `see` used last.
@@ -104,7 +155,7 @@ A_1: A_RUN "show 'I see you'"/
 
 ## Settings
 
-In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, which wins. They are read when the agent starts.
+In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, which wins. They are read when the agent starts, but tools for every `investigate`.
 
 | Setting | Meaning |
 | --- | --- |
@@ -117,6 +168,7 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | `area` | How many percent of the picture have to change. With 1, something small or far away goes unnoticed; 0.1 finds more, but noise may count as motion in the dark |
 | `still` | Seconds without a change that end a motion |
 | `[virtual]` `rate` | Pictures a second from a folder |
+| `[tool NAME]` `run`, `timeout`, `help` | A [program for `investigate`](#run-a-photo-through-a-program). `timeout` is in seconds, 30 if not set |
 | `[photo]` `keep_free` | Megabytes that stay free on the disk with the photos |
 
 ## In code

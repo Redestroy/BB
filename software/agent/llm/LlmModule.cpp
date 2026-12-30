@@ -18,8 +18,10 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "../../camera/Tool.h"
 #include "../commands/CommandConfig.h"
 #include "../face/Faces.h"
+#include "Ask.h"
 #include "Helper.h"
 #include "LlmConfig.h"
 #include "bb/Agent.h"
@@ -31,11 +33,12 @@ namespace bb {
 	namespace {
 		namespace fs = std::filesystem;
 		using Clock = std::chrono::steady_clock;
-		constexpr std::size_t kMaxInput = 2000;    // bytes of text in one `do`
-		constexpr std::size_t kMaxQuestion = 8000; // and in one `ask`
-		constexpr std::size_t kMaxCommands = 5;    // that one text can become
-		constexpr std::size_t kMaxNames = 100;     // of one kind, for the model
-		constexpr std::chrono::seconds kHold{60};  // how long `yes` is possible
+		constexpr std::size_t kMaxInput = 2000;        // bytes of text in one `do`
+		constexpr std::size_t kMaxQuestion = 8000;     // and in one `ask`
+		constexpr std::size_t kMaxPicture = 5'000'000; // of a JPEG file; services take 10 MB, and base64 adds a third
+		constexpr std::size_t kMaxCommands = 5;        // that one text can become
+		constexpr std::size_t kMaxNames = 100;         // of one kind, for the model
+		constexpr std::chrono::seconds kHold{60};      // how long `yes` is possible
 
 		std::string Lower(std::string text) {
 			for (char &c : text)
@@ -101,6 +104,8 @@ namespace bb {
 			add("names", "play", "FILE", Files(agent, audio));
 			add("names", "task load", "FILE", Files(agent, {".mrst"}));
 			add("names", "exec", "NAME", Entries(settings.programs));
+			if (config.commands.count("investigate"))
+				add("names", "investigate", "TOOL", ToolNames(agent));
 			add("names", "api", "NAME", Entries(settings.apis));
 			// What is connected to BB is nobody else's business. With one device there is nothing to choose.
 			if (const auto displays = Devices<DisplayNode>(agent); displays.size() > 1)
@@ -331,6 +336,15 @@ namespace bb {
 			return words ? text : "";
 		}
 
+		// Only the backend that was asked for, or those for this kind of request.
+		Route Pick(const LlmConfig &config, const std::string &model, const std::string &kind) {
+			if (model.empty())
+				return RouteFor(config, kind);
+			if (!config.backends.count(model))
+				throw std::runtime_error("no language model '" + model + "'; there is " + BackendNames(config));
+			return {model};
+		}
+
 		class LlmModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
@@ -411,15 +425,6 @@ namespace bb {
 				return Result::Ok();
 			}
 
-			// Only the backend that was asked for, or those for this kind of request.
-			static Route Pick(const LlmConfig &config, const std::string &model, const std::string &kind) {
-				if (model.empty())
-					return RouteFor(config, kind);
-				if (!config.backends.count(model))
-					throw std::runtime_error("no language model '" + model + "'; there is " + BackendNames(config));
-				return {model};
-			}
-
 			static Outcome Ask(Agent &agent, const Call &call) {
 				std::string model;
 				const std::string text = TakeText(call, model);
@@ -492,6 +497,30 @@ namespace bb {
 			HeldBySource held_;
 		};
 	} // namespace
+
+	std::unique_ptr<Job> AskAboutPicture(Agent &agent, const std::string &model, const Question &question) {
+		if (question.text.size() > kMaxQuestion)
+			throw std::runtime_error("the text is longer than " + std::to_string(kMaxQuestion) + " characters");
+		if (question.picture.size() > kMaxPicture)
+			throw std::runtime_error("the picture is too large for a language model");
+		const LlmConfig config = ReadLlmConfig(agent);
+		Route route = Pick(config, model, "question");
+		if (model.empty()) {
+			for (const auto &entry : config.backends)
+				if (std::find(route.begin(), route.end(), entry.first) == route.end())
+					route.push_back(entry.first);
+			route.erase(std::remove_if(route.begin(), route.end(),
+			                           [&](const std::string &name) { return !config.backends.at(name).is_private; }),
+			            route.end());
+			if (route.empty())
+				throw std::runtime_error("no language model in llm.conf has private = yes, and pictures go to no other");
+		}
+		return std::make_unique<AskJob>(
+		    agent, StartHelper(config.backends, route,
+		                       "text\t" + Field(question.text) + "\n" + BackendLines(config.backends, route, config.limits) +
+		                           "picture\t" + std::to_string(question.width) + "\t" + std::to_string(question.height) + "\t" +
+		                           std::to_string(question.picture.size()) + "\n" + question.picture));
+	}
 
 	std::unique_ptr<Module> MakeLlmModule() {
 		return std::make_unique<LlmModule>();
