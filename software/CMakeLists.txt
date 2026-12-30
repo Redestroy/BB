@@ -28,6 +28,7 @@ enable_testing()
 find_package(Threads REQUIRED) # for the tests: before glibc 2.34, threads are not part of the C library
 include(cmake/Mrs.cmake)
 include(cmake/Network.cmake)
+include(cmake/Jpeg.cmake)
 
 # bb_add_test(<name> <file in tests/> [libraries...]): one test program, run by ctest. Modules link bb_modules.
 function(bb_add_test name source)
@@ -45,6 +46,7 @@ add_subdirectory(client)
 add_subdirectory(agent)
 add_subdirectory(devices)
 add_subdirectory(audio)
+add_subdirectory(camera)
 add_subdirectory(display)
 add_subdirectory(network)
 add_subdirectory(llm)

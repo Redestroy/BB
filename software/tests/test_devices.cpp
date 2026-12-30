@@ -122,6 +122,7 @@ bb
   jetson
     commands            (virtual)
     virtual_microphone  (virtual)
+    virtual_camera      (virtual)
     display             J4 HDMI: nothing connected (virtual)
 )");
 	const bb::DeviceStatus &display = Device("display");
@@ -160,6 +161,7 @@ bb
   jetson
     commands            (virtual)
     virtual_microphone  (virtual)
+    virtual_camera      (virtual)
     display             J4 HDMI, Test Screen, 1920x1080, default (virtual)
   external
     camera              J5 CSI, imx219 7-0010, video0
@@ -192,6 +194,7 @@ bb
   jetson
     commands            (virtual)
     virtual_microphone  (virtual)
+    virtual_camera      (virtual)
     hub                 J9 USB 1-1, Hub (virtual)
       keyboard          J9 USB 1-1.4, USB Keyboard (virtual)
   external
@@ -211,6 +214,7 @@ bb
   jetson
     commands            (virtual)
     virtual_microphone  (virtual)
+    virtual_camera      (virtual)
     hub                 HUB USB 1-3, Hub (virtual)
       keyboard          J10a USB 1-3.1, USB Keyboard (virtual)
   external

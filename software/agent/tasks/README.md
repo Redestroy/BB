@@ -58,7 +58,7 @@ A_4: A_N/
 
 A behaviour library, a `.mrsb` file, says what BB can do to make a condition true ([MRS spec 03 §7](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/03_Tasks_and_Execution.md#7-the-behaviour-library)). A task does not name a behaviour. It states its start condition, and BB runs the matching behaviour until that condition is true.
 
-BB has three behaviours of its own, in [`wait.mrsb`](../../config/behaviours/wait.mrsb): they wait for a time condition (`C_W` or `C_T`), or until [someone speaks](../../audio/README.md) (`C_?` with `audio.speech`). [`behaviours.mrst`](../../config/tasks/behaviours.mrst) is a task that uses one.
+BB has four behaviours of its own, in [`wait.mrsb`](../../config/behaviours/wait.mrsb): they wait for a time condition (`C_W` or `C_T`), or until [someone speaks](../../audio/README.md) (`C_?` with `audio.speech`) or [something moves](../../camera/README.md) (`camera.motion`). [`behaviours.mrst`](../../config/tasks/behaviours.mrst) is a task that uses one.
 
 | Command | What it does |
 | --- | --- |
