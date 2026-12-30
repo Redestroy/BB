@@ -81,7 +81,9 @@ bb run look "what is on the table?"
 > A red mug and an open notebook.
 ```
 
-The picture appears on the display, and the answer below it. Only the language models with `private = yes` in [`llm.conf`](../config/README.md#llmconf) get the picture, so it stays in your network. The model has to be one that takes pictures; `qwen3.5:9b` is. The question is about one picture, and BB does not remember the last one.
+The picture appears on the display, and the answer below it. Only the language models with `private = yes` in [`llm.conf`](../config/README.md#llmconf) get the picture, so it stays in your network. The model has to be one that takes pictures; `qwen3.5:9b` is. On an RTX 4060 an answer took about a second, and 25 seconds when the model had to load first. The question is about one picture, and BB does not remember the last one.
+
+**Do not trust it with small text.** In a test it made up the name on a badge that was too small to read, and asking it not to guess did not help.
 
 ## Run a photo through a program
 

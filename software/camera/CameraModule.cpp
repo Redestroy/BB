@@ -231,7 +231,7 @@ namespace bb {
 				                      [this, &agent](const Call &call) { return Show(agent, call); }, true});
 				Command look{"look",
 				             "[--on CAMERA] [QUESTION]",
-				             "shows the newest picture of a camera on BB's display, or answers a question about it",
+				             "shows the newest picture of a camera on BB's display, or answers QUESTION from what BB sees now",
 				             [this, &agent](const Call &call) { return Look(agent, call); },
 				             false,
 				             true};

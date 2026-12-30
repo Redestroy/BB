@@ -54,6 +54,7 @@ namespace bb::llm {
 		    {"Photograph this for me", {{"photo"}}},
 		    {"Take a break from the task", {{"task pause"}}},
 		    {"Enough, end it now", {{"task stop"}}},
+		    {"Which fruit is in this bowl?", {{"look", "Which fruit is in this bowl?"}}},
 		    {"How are you getting on?", {{"status"}}},
 		    {"How tall is Mount Everest?", {}, "question"},
 		    {"Make me a coffee", {}, "unclear"},

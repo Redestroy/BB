@@ -5,7 +5,7 @@ command	emote	[FACE]	shows a face; without FACE, the one that matches BB's state
 command	exec	[NAME] [ARGUMENT ...]	runs a program from commands.conf; without NAME, lists them
 command	help	[COMMAND]	lists the commands
 command	investigate	[TOOL] [--on CAMERA] [PHOTO]	runs a photo, or the newest picture of a camera, through a program; without TOOL, lists them
-command	look	[--on CAMERA] [QUESTION]	shows the newest picture of a camera on BB's display, or answers a question about it
+command	look	[--on CAMERA] [QUESTION]	shows the newest picture of a camera on BB's display, or answers QUESTION from what BB sees now
 command	photo	[--on CAMERA] [FILE]	takes a photo: saves the newest picture of a camera in the photos folder
 command	play	[--on SPEAKER] FILE	plays an audio file
 command	scan		looks for connected devices and updates the device tree

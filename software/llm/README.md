@@ -18,7 +18,7 @@ bb run ask "why is the sky blue?"
 
 An answer is only text, which BB never runs. Each question stands alone: BB does not remember the one before. It gets no command output and no names, only the question.
 
-[`look QUESTION`](../camera/README.md#ask-about-a-picture) asks about what BB's camera sees.
+[`look QUESTION`](../camera/README.md#ask-about-a-picture) asks about what BB's camera sees. `do "what is on the table?"` does the same.
 
 ## Set it up
 
@@ -91,7 +91,7 @@ A picture goes only to a backend with `private = yes`, unless you name another o
 
 `bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. [`Usage.h`](src/Usage.h) is the log and the limits. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
-[`trial/`](trial/) has 84 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 63 of the 67 English ones right, in 0.6 seconds each, and 14 of the 17 Latvian ones.
+[`trial/`](trial/) has 89 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 67 of the 72 English ones right, in 0.6 seconds each, and 14 of the 17 Latvian ones.
 
 ```sh
 python trial/try-model.py qwen3.5:9b
