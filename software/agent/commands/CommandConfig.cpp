@@ -4,11 +4,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
-#include <pwd.h>
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <unistd.h>
 
 #include "bb/Agent.h"
 #include "bb/ConfigFile.h"
@@ -39,26 +37,6 @@ namespace bb {
 			if (words.empty() || words[0].empty())
 				throw std::runtime_error("no program given");
 			return words;
-		}
-
-		// "~/x" is in the home folder of the agent's user.
-		std::string HomePath(const std::string &path) {
-			if (!StartsWith(path, "~/"))
-				return path;
-			const char *home = std::getenv("HOME");
-			if (!home || !*home) {
-				const passwd *user = getpwuid(getuid());
-				home = user ? user->pw_dir : "";
-			}
-			return home + path.substr(1);
-		}
-
-		bool IsLocal(const std::string &url) {
-			for (const std::string host : {"http://localhost", "http://127.0.0.1"})
-				if (StartsWith(url, host) &&
-				    (url.size() == host.size() || std::string(":/?").find(url[host.size()]) != std::string::npos))
-					return true;
-			return false;
 		}
 
 		void SetProgram(const Agent &agent, ProgramConfig &program, const std::string &key, const std::string &value) {
@@ -154,7 +132,7 @@ namespace bb {
 		for (const auto &[name, api] : config.apis) {
 			if (api.url.empty())
 				throw std::runtime_error("[api " + name + "] has no url setting");
-			if (!api.key_file.empty() && StartsWith(api.url, "http://") && !IsLocal(api.url))
+			if (!api.key_file.empty() && StartsWith(api.url, "http://") && !StaysLocal(api.url))
 				throw std::runtime_error("[api " + name + "] would send its key unencrypted; use https://");
 		}
 		return config;

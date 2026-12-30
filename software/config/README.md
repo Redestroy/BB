@@ -77,12 +77,17 @@ url = http://192.0.2.10:11434/v1
 
 | Setting of a `[backend NAME]` | Meaning |
 | --- | --- |
-| `url` | The address of an OpenAI-style server, such as Ollama, up to and with `/v1` |
+| `type` | `openai` for the OpenAI-style interface that Ollama, Gemini and OpenRouter have (the default), or `claude` for Claude's own |
+| `url` | The address, without `/chat/completions` or `/messages` at the end |
 | `model` | The model's name there |
-| `effort` | How much the model thinks before it answers. `none` is fastest. Left out: as the model does by itself |
+| `effort` | How much the model thinks before it answers. `none` is fastest, but some models, such as Gemini 3.1, do not take it. Left out: as the model does by itself |
 | `timeout` | Seconds for a whole answer, with the time to load the model; else 30 |
 | `private` | `yes` for a server of your own: BB checks that it answers before each request, and tells it the names of displays and speakers. Else `no` |
+| `key_file` | A file with the header line that holds the key, as for an API above. Needs `https://` unless the server is on this machine |
+| `price` | Dollars for a million tokens, in and out, such as `0.10 0.50`. Needed unless `private = yes`; `0 0` is for a free one |
+
+`[limits]` holds for each backend with a price, on its own: `day` and `month` in dollars, and `minute` in requests. [How they work](../llm/README.md#paid-services).
 
 `use` in `[route command]` lists the backends for `do`, with commas between them. BB tries them in this order until one gives a usable answer.
 
-`[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do` or `yes`.
+`[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do`, `yes` or `llm usage`.

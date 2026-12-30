@@ -6,7 +6,9 @@
 //   command <name> <usage> <help>                                      one the model may choose; one line each
 //   names <command> <WORD> <name> ...                                  what can stand for a word in its usage
 //   private <command> <WORD> <name> ...                                the same, but only for backends that are `private`
-//   backend <name> <url> <model> <effort> <timeout in s> <private|cloud>    asked in this order until one answers
+//   backend <name> <openai|claude> <url> <model> <effort> <timeout in s> <private|cloud> <key file> <price in> <price out>
+//                                                                      asked in this order until one answers
+//   limits <dollars a day> <dollars a month> <requests a minute>       for each backend that has a price
 //
 // The answer:
 //
@@ -17,6 +19,8 @@
 #include <iosfwd>
 #include <string>
 #include <vector>
+
+#include "Usage.h"
 
 namespace bb::llm {
 	struct CommandInfo {
@@ -29,15 +33,21 @@ namespace bb::llm {
 	};
 	struct BackendInfo {
 		std::string name, url, model;
+		bool claude = false;     // its interface: Claude's own, or the OpenAI-style one
 		std::string effort;      // reasoning_effort, or empty to leave it to the model
 		int timeout = 30;        // s, for the whole answer
 		bool is_private = false; // may get private names
+		std::string key_file;    // with the header lines that hold the key, or empty
+		Price price;
+
+		bool Paid() const { return price.in > 0 || price.out > 0; }
 	};
 	struct Request {
 		std::string text;
 		std::vector<CommandInfo> commands;
 		std::vector<Names> names;
 		std::vector<BackendInfo> backends;
+		Limits limits;
 	};
 
 	// Throws std::runtime_error for a line that it does not know.

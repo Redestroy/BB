@@ -11,6 +11,7 @@
 #include "CommandConfig.h"
 #include "bb/Agent.h"
 #include "bb/Devices.h"
+#include "bb/KeyFile.h"
 #include "bb/Modules.h"
 #include "bb/Process.h"
 #include "bb/Text.h"
@@ -119,28 +120,6 @@ namespace bb {
 			return json + '"';
 		}
 
-		// Checks a file with a key as ssh does. Its content must not get into any message.
-		void CheckKeyFile(const Agent &agent, const std::string &path) {
-			struct stat info;
-			if (stat(path.c_str(), &info) != 0)
-				throw std::runtime_error("cannot read the key file " + path + ": " + std::strerror(errno));
-			if (!S_ISREG(info.st_mode))
-				throw std::runtime_error("the key file " + path + " is not a file");
-			if ((info.st_uid != getuid() && info.st_uid != 0) || (info.st_mode & 077) != 0)
-				throw std::runtime_error("other users can read or change the key file " + path + "; use chmod 600");
-			bool any = false;
-			for (const std::string &line : CleanLines(agent.ReadFile(path))) {
-				if (line.empty())
-					continue;
-				const std::size_t colon = line.find(':');
-				if (colon == 0 || colon == std::string::npos || line.find_first_of(" \t") < colon)
-					throw std::runtime_error("the key file " + path + " needs lines like 'Authorization: Bearer KEY'");
-				any = true;
-			}
-			if (!any)
-				throw std::runtime_error("the key file " + path + " is empty");
-		}
-
 		// curl, with its last line (see --write-out below) turned into the result.
 		class ApiJob : public Job {
 		  public:
@@ -211,7 +190,7 @@ namespace bb {
 				args.push_back(value);
 			};
 			if (!api.key_file.empty()) {
-				CheckKeyFile(agent, api.key_file);
+				ReadKeyFile(api.key_file);           // only to check it
 				add("--header", "@" + api.key_file); // curl reads it, so the key is not in the process list
 			}
 			std::string json;

@@ -1,8 +1,11 @@
 #include "bb/ConfigFile.h"
 
+#include <cstdlib>
+#include <pwd.h>
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <unistd.h>
 
 #include "bb/Agent.h"
 
@@ -14,6 +17,25 @@ namespace bb {
 			return start == std::string::npos ? "" : text.substr(start, text.find_last_not_of(space) - start + 1);
 		}
 	} // namespace
+
+	std::string HomePath(const std::string &path) {
+		if (path.compare(0, 2, "~/") != 0)
+			return path;
+		const char *home = std::getenv("HOME");
+		if (!home || !*home) {
+			const passwd *user = getpwuid(getuid());
+			home = user ? user->pw_dir : "";
+		}
+		return home + path.substr(1);
+	}
+
+	bool StaysLocal(const std::string &url) {
+		for (const std::string host : {"http://localhost", "http://127.0.0.1"})
+			if (url.compare(0, host.size(), host) == 0 &&
+			    (url.size() == host.size() || std::string(":/?").find(url[host.size()]) != std::string::npos))
+				return true;
+		return false;
+	}
 
 	void ReadConfigFile(const Agent &agent, const std::string &file,
 	                    const std::function<SetValue(const std::string &header)> &open) {
