@@ -32,7 +32,8 @@ namespace bb {
 
 		// Adds what has come since the last call. False when the program has ended.
 		bool Read(std::string &data);
-		// The last line that it wrote to its error output.
+		// The end of what it wrote to its error output, and the last line of that.
+		std::string Errors() const;
 		std::string Error() const;
 
 	  private:

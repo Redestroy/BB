@@ -2,20 +2,25 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <thread>
 #include <unistd.h>
 
+#include <sys/stat.h>
 #include <turbojpeg.h>
 
-#include "Jpeg.h"
+#include "PipelineCamera.h"
 #include "Processors.h"
 #include "VirtualCamera.h"
 #include "bb/Agent.h"
+#include "bb/Jpeg.h"
 #include "bb/Modules.h"
+#include "bb/Picture.h"
 
 namespace {
 	namespace fs = std::filesystem;
@@ -50,6 +55,7 @@ namespace {
 			fs::remove_all(path);
 			fs::copy(std::string(BB_SOURCE_DIR) + "/config", path, fs::copy_options::recursive);
 			setenv("BB_SCAN_ROOT", (path + "/nothing").c_str(), 1);
+			setenv("BB_PHOTOS", (path + "/kept").c_str(), 1);
 		}
 		~Folder() { fs::remove_all(path); }
 		void File(const std::string &name, const std::string &text) const {
@@ -300,11 +306,137 @@ TEST_CASE_FIXTURE(Fixture, "a task can wait for motion") {
 	CHECK(Until([this] { return agent->State().task.succeeded == 1; }));
 }
 
-TEST_CASE_FIXTURE(Fixture, "a real camera is listed, though BB cannot use it yet") {
+TEST_CASE("pictures are found in a stream") {
+	std::string first = Jpeg(320, 240, 50, 10, 200), second = Jpeg(64, 48, 90);
+	// A small picture inside the first one, as phones and some cameras do.
+	const std::string inside = std::string("\xFF\xE1") + static_cast<char>((second.size() + 2) >> 8) +
+	                           static_cast<char>((second.size() + 2) & 0xFF) + second;
+	first.insert(2, inside);
+	const std::string stream = "rubbish\xFF" + first + std::string(7, '\0') + second + second.substr(0, 100);
+	for (const std::size_t step : {std::size_t{1}, std::size_t{7}, std::size_t{4096}, stream.size()}) {
+		CAPTURE(step);
+		bb::JpegStream pictures;
+		Lines found;
+		for (std::size_t i = 0; i < stream.size(); i += step) {
+			pictures.Add(stream.substr(i, step));
+			while (auto next = pictures.Next())
+				found.push_back(*next);
+		}
+		CHECK(found == Lines{first, second});
+	}
+	bb::JpegStream broken;
+	broken.Add(std::string("\xFF\xD8\xFF\xE0\x00\x04zzno mark here", 21) + second);
+	CHECK(broken.Next() == second);
+}
+
+// A webcam on USB, and a program in place of gst-launch-1.0.
+struct WebcamFixture : Fixture {
+	std::string path_before = std::getenv("PATH");
+	explicit WebcamFixture(const std::string &script = "while :; do cat " +
+	                                                   std::string("\"$BB_TEST_PICTURE\"; sleep 0.1; done")) {
+		Webcam("1-2", 0);
+		Program(script);
+		setenv("PATH", (path + "/bin:" + path_before).c_str(), 1);
+		setenv("BB_TEST_PICTURE", (path + "/webcam.jpg").c_str(), 1);
+		File("webcam.jpg", Jpeg(640, 480, 128));
+	}
+	~WebcamFixture() { setenv("PATH", path_before.c_str(), 1); }
+	void Webcam(const std::string &address, int number) {
+		const std::string usb = "nothing/sys/bus/usb/devices/" + address + "/";
+		File(usb + "idVendor", "046d\n");
+		File(usb + "idProduct", "082d\n");
+		File(usb + "bDeviceClass", "00\n");
+		File(usb + address + ":1.0/bInterfaceClass", "0e\n");
+		File(usb + address + ":1.0/video4linux/video" + std::to_string(number) + "/name", "x\n");
+	}
+	void Program(const std::string &script) {
+		File("bin/gst-launch-1.0", "#!/bin/sh\necho \"$@\" >> " + path + "/args\n" + script + "\n");
+		fs::permissions(path + "/bin/gst-launch-1.0", fs::perms::owner_all);
+	}
+	std::string Camera() {
+		Run("camera");
+		return lines.empty() ? "" : lines.back();
+	}
+};
+
+TEST_CASE_FIXTURE(WebcamFixture, "a webcam gives BB its pictures") {
+	File("a.jpg", Jpeg(320, 240, 50));
+	Begin();
+	CHECK(Camera() == "camera  main  starts");
+	REQUIRE(Until([this] { return Camera() == "camera  main  640x480, light 50 %, no motion"; }));
+	std::string args;
+	std::getline(std::ifstream(path + "/args"), args);
+	CHECK(args == "-q v4l2src device=/dev/video0 ! image/jpeg,width=640,height=480 ! videorate drop-only=true ! "
+	              "image/jpeg,framerate=50/10 ! fdsink");
+	CHECK(Run("look").message == "camera");
+	CHECK(World().Has("camera.light"));
+
+	// The virtual camera is the main one only while it sees something.
+	REQUIRE(Run("see a.jpg").ok);
+	REQUIRE(Until([this] { return Run("look").message == "camera"; }));
+	CHECK(Run("look --on virtual_camera").ok);
+}
+
+TEST_CASE("a webcam that does not work") {
+	SUBCASE("it is tried again") {
+		WebcamFixture f(
+		    "echo 'ERROR: from element /GstPipeline:pipeline0/GstV4l2Src:v4l2src0: Device is busy.\nmore' >&2; exit 1");
+		f.Begin();
+		CHECK(f.Until([&] { return f.Camera() == "camera  main  does not work: Device is busy."; }));
+		CHECK(f.Run("photo").message == "no picture from camera yet");
+		f.Program("while :; do cat \"$BB_TEST_PICTURE\"; sleep 0.1; done");
+		CHECK(f.Until([&] { return f.Camera().find("light 50 %") != std::string::npos; }));
+	}
+	SUBCASE("it has no such pictures") {
+		WebcamFixture f("echo 'streaming stopped, reason not-negotiated (-4)' >&2; exit 1");
+		f.Begin();
+		CHECK(f.Until([&] {
+			return f.Camera() == "camera  main  does not work: it has no JPEG pictures of 640x480; [webcam] in camera.conf "
+			                     "sets the size";
+		}));
+	}
+	SUBCASE("the program is not there") {
+		WebcamFixture f("echo \"env: 'gst-launch-1.0': No such file or directory\" >&2; exit 127");
+		f.Begin();
+		CHECK(f.Until(
+		    [&] { return f.Camera() == "camera  main  does not work: env: 'gst-launch-1.0': No such file or directory"; }));
+	}
+}
+
+TEST_CASE_FIXTURE(WebcamFixture, "which cameras are in use") {
+	Webcam("1-3", 1);
+	SUBCASE("only the first one") {
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  main  starts", "camera_2  not used"});
+	}
+	SUBCASE("the main one") {
+		File("camera.local.conf", "[camera]\nmain = camera_2\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  not used", "camera_2  main  starts"});
+	}
+	SUBCASE("two") {
+		File("camera.local.conf", "[camera]\nuse = camera_2, camera\n[webcam]\nwidth = 320\nheight = 240\nrate = 2.5\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  no picture yet", "camera  main  starts", "camera_2  starts"});
+		REQUIRE(Until([this] { return World().Has("camera.camera_2.light"); }));
+	}
+	SUBCASE("none") {
+		File("camera.local.conf", "[camera]\nuse = none\n");
+		Begin();
+		CHECK(Run("camera").ok);
+		CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  not used", "camera_2  not used"});
+		CHECK_FALSE(fs::exists(path + "/args"));
+	}
+}
+
+TEST_CASE_FIXTURE(Fixture, "a camera on CSI is listed, though BB cannot use it yet") {
 	File("nothing/sys/class/video4linux/video0/name", "vi-output, imx219 7-0010\n");
 	Begin();
 	CHECK(Run("camera").ok);
-	CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  BB cannot use real cameras yet"});
+	CHECK(lines == Lines{"virtual_camera  main  no picture yet", "camera  BB can use only cameras on USB yet"});
 }
 
 TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {
@@ -323,4 +455,135 @@ TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {
 	CHECK(problem("# nothing\n") == "");
 	fs::remove(path + "/camera.conf");
 	CHECK_NOTHROW(Begin());
+}
+
+TEST_CASE("a picture in colour fits into a size") {
+	const std::string jpeg = Jpeg(640, 480, 60, 320, 200);
+	const auto grey = [](std::uint32_t color) { return static_cast<int>(color & 0xFF); };
+	for (const auto &[width, height, wide, high] : {std::array{784, 336, 448, 336}, std::array{100, 400, 100, 75},
+	                                                std::array{1000, 960, 1000, 750}, std::array{3, 1, 1, 1}}) {
+		CAPTURE(width);
+		const bb::ColorImage image = bb::ReadColor(jpeg, width, height);
+		CHECK(image.width == wide);
+		CHECK(image.height == high);
+		REQUIRE(image.pixels.size() == static_cast<std::size_t>(wide * high));
+		if (wide < 10)
+			continue;
+		const auto at = [&](double x, double y) {
+			return image.pixels[static_cast<std::size_t>(static_cast<int>(y * high) * wide + static_cast<int>(x * wide))];
+		};
+		CHECK(std::abs(grey(at(0.1, 0.1)) - 60) < 5);
+		CHECK(std::abs(grey(at(0.55, 0.35)) - 200) < 5); // in the square
+		CHECK((at(0.9, 0.9) & 0xFF000000) == 0xFF000000);
+	}
+	CHECK_THROWS(bb::ReadColor("no picture", 10, 10));
+}
+
+TEST_CASE("the display gets the same picture") {
+	std::string jpeg;
+	for (int i = 0; i < 7000; ++i)
+		jpeg += static_cast<char>(i * 37 % 256);
+	for (const std::size_t size : {0U, 1U, 2U, 3U, 2999U, 3000U, 3001U, 7000U}) {
+		CAPTURE(size);
+		const bb::ShownPicture back = bb::ReadShown(bb::WriteShown({"eye", jpeg.substr(0, size)}));
+		CHECK(back.caption == "eye");
+		CHECK(back.jpeg == jpeg.substr(0, size));
+	}
+	CHECK_THROWS(bb::ReadShown({}));
+	CHECK_THROWS(bb::ReadShown({"eye", "not base64"}));
+}
+
+TEST_CASE_FIXTURE(Fixture, "look gives the display a picture") {
+	const std::string first = Jpeg(320, 240, 50);
+	File("a.jpg", first);
+	File("b.jpg", Jpeg(160, 120, 200));
+	Begin();
+	CHECK(Run("look").message == "no picture from virtual_camera yet");
+	CHECK_FALSE(Run("look raw").ok);
+	CHECK(agent->State().looks == 0);
+	REQUIRE(Run("see a.jpg").ok);
+	CHECK(Run("look").ok);
+	CHECK(result->message == "virtual_camera");
+	CHECK(agent->State().looks == 1);
+	REQUIRE(Run("see b.jpg").ok); // the display may ask later
+	const int activity = agent->State().activity.count;
+	REQUIRE(Run("look raw").ok);
+	CHECK(agent->State().activity.count == activity);
+	const bb::ShownPicture shown = bb::ReadShown(lines);
+	CHECK(shown.jpeg == first);
+	CHECK(shown.caption.find("virtual_camera  ") == 0);
+	CHECK(Run("look --on virtual_camera").ok);
+	CHECK(agent->State().looks == 2);
+	CHECK(bb::ReadStatus(bb::WriteStatus(agent->State())).looks == 2);
+	CHECK(Run("look --on top").message == "no camera 'top' that BB can use; 'camera' lists them");
+	CHECK(Run("look here").message == "usage: look [--on CAMERA]");
+
+	bb::Request request{"look raw", bb::Source::CLI};
+	request.network = true;
+	result.reset();
+	agent->Runner().Run(request, [](const std::string &) {}, [this](const bb::Result &r) { result = r; });
+	CHECK(result->message == "not for commands from the network");
+}
+
+TEST_CASE_FIXTURE(Fixture, "photo saves a picture, and never replaces one") {
+	const std::string jpeg = Jpeg(320, 240, 50);
+	File("a.jpg", jpeg);
+	File("camera.local.conf", "[photo]\nkeep_free = 0\n");
+	Begin();
+	const auto read = [this](const std::string &name) {
+		std::ifstream in(path + "/" + name, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(in), {});
+	};
+	CHECK(Run("photo").message == "no picture from virtual_camera yet");
+	CHECK_FALSE(fs::exists(path + "/kept"));
+	REQUIRE(Run("see a.jpg").ok);
+	REQUIRE(Run("photo").ok);
+	REQUIRE(Run("snap").ok);
+	CHECK(std::distance(fs::directory_iterator(path + "/kept"), {}) == 2);
+	for (const auto &file : fs::directory_iterator(path + "/kept"))
+		CHECK(fs::file_size(file) == jpeg.size());
+	struct stat info;
+	REQUIRE(stat((path + "/kept").c_str(), &info) == 0);
+	CHECK((info.st_mode & 0777) == 0700);
+
+	CHECK(Run("photo desk").message == "saved photos/desk.jpg");
+	CHECK(read("kept/desk.jpg") == jpeg);
+	File("kept/desk.jpg", "mine");
+	CHECK(Run("photo desk.jpg").message.find("File exists") != std::string::npos);
+	CHECK(read("kept/desk.jpg") == "mine");
+	CHECK(Run("snap photos/two.JPG").message == "saved photos/two.JPG");
+	CHECK(Run("see photos/two.JPG").ok);
+	fs::create_directories(path + "/else");
+	CHECK(Run("photo " + path + "/else/x").message == "saved " + path + "/else/x.jpg");
+	CHECK(Run("photo none/x").message.find("No such file or directory") != std::string::npos);
+	CHECK(Run("photo x.conf").message == "photos are .jpg files, not .conf");
+	CHECK(Run("photo .x").message == "'.x' is no name for a photo");
+	CHECK(Run("photo a b").message == "usage: photo [--on CAMERA] [FILE]");
+
+	const auto network = [this](const std::string &line) {
+		bb::Request request{line, bb::Source::CLI};
+		request.network = true;
+		result.reset();
+		agent->Runner().Run(request, [](const std::string &) {}, [this](const bb::Result &r) { result = r; });
+		return *result;
+	};
+	CHECK(network("photo remote").ok);
+	CHECK(network("photo photos/remote_2").ok);
+	for (const std::string &bad : {path + "/else/y", std::string("../y"), std::string("photos/../y"), std::string("..")}) {
+		CAPTURE(bad);
+		CHECK_FALSE(network("photo " + bad).ok);
+	}
+	CHECK_FALSE(fs::exists(path + "/y.jpg"));
+	fs::create_symlink(path + "/target.jpg", path + "/kept/link.jpg");
+	CHECK_FALSE(network("photo link").ok);
+	CHECK_FALSE(fs::exists(path + "/target.jpg"));
+}
+
+TEST_CASE_FIXTURE(Fixture, "photo leaves room on the disk") {
+	File("a.jpg", Jpeg(320, 240, 50));
+	File("camera.local.conf", "[photo]\nkeep_free = 1000000\n");
+	Begin();
+	REQUIRE(Run("see a.jpg").ok);
+	CHECK(Run("photo x").message == "no photo saved: less than 1000000 MB would stay free on the disk");
+	CHECK_FALSE(fs::exists(path + "/kept/x.jpg"));
 }

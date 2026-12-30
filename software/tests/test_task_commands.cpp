@@ -195,7 +195,7 @@ TEST_CASE("only the commands for tasks are taken, when the task is loaded") {
 		CHECK(result.message.find(why) != std::string::npos);
 	};
 	for (const std::string line : {"task stop", "scan", "status", "help", "rm -rf /", "", "   ", "task"})
-		refused("A_RUN \"" + line + "\"", "a task can use only these commands: api, emote, exec, play, show");
+		refused("A_RUN \"" + line + "\"", "a task can use only these commands: api, emote, exec, look, photo, play, show, snap");
 	refused(R"(A_RUN "show 'hi")", "missing closing '");
 	refused("A_RUN 1", "needs a command in \"...\"");
 	refused("A_RUN", "needs a command in \"...\"");

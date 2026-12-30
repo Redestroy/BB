@@ -7,7 +7,7 @@
 #include "bb/display/PixelDisplay.h"
 
 namespace bb::display {
-	enum class View { FACE, TREE, TASK };
+	enum class View { FACE, TREE, TASK, PICTURE };
 
 	struct Settings {
 		std::string screen = "framebuffer /dev/fb0";

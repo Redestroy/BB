@@ -14,7 +14,7 @@ bb-display --screen 'file /tmp/bb.ppm 800x480'    # or into a picture file
 
 From top to bottom:
 
-1. **The face**, or the device tree after `tree` and the task after `task list`. These stay until Esc, `exit`, the command `emote` or a restart of the program.
+1. **The face**, or the device tree after `tree`, the task after `task list` and a picture after [`look`](../camera/README.md#look-and-photo). These stay until Esc, `exit`, the command `emote` or a restart of the program.
 2. **Subtitles**: the text of `show`, and the output of a typed command. Long texts go by in pages.
 3. **The line that is typed**, or "no keyboard".
 4. **The last typed command** and its result.
@@ -45,7 +45,7 @@ An expression sets some parts of the face, such as the mouth or the pupils. An e
 
 A command keeps its expression until it ends, and for at least 3 seconds. `emote FACE` shows one expression whatever BB does, and `emote` alone goes back to this table.
 
-- `emote` also leaves the tree and task views.
+- `emote` also leaves the views of the tree, the task and a picture.
 - [`display.conf`](../config/display.conf) has the table, the limits and times, the colours, and the size and direction of the picture. `turn` rotates it. Settings for one screen go in `display.local.conf`.
 - [`face.txt`](../config/face.txt) has the pictures and animations, made of ellipses, lines and curves, with hard edges and in any size. A new expression there works in `emote` and `display.conf` at once; the display reads both files when it starts.
 

@@ -2,9 +2,9 @@
 // What BB shows: the display mode with the face, and the command line mode. This decides what goes where, and draws it
 // on a PixelDisplay. It knows neither the agent's socket nor the screen.
 //
-// Display mode, from top to bottom: the face, or the device tree or the task in its place; the subtitles, which are BB's
-// text output; the line that is typed; the last typed command and what came of it. A view stays until it is left with
-// Esc or `exit`, or the command `emote`.
+// Display mode, from top to bottom: the face, or the device tree, the task or a picture in its place; the subtitles, which are
+// BB's text output; the line that is typed; the last typed command and what came of it. A view stays until it is left with Esc or
+// `exit`, or the command `emote`.
 #include <string>
 #include <vector>
 
@@ -12,6 +12,7 @@
 #include "Input.h"
 #include "Mood.h"
 #include "Settings.h"
+#include "bb/Picture.h"
 #include "bb/Protocol.h"
 #include "bb/Status.h"
 #include "bb/display/PixelDisplay.h"
@@ -37,6 +38,9 @@ namespace bb::display {
 		// What comes of the command from the last RUN. For older ones, `last` is false.
 		void Output(const std::string &line, bool last, double now);
 		void Ended(const std::string &command, const Result &result, bool last);
+
+		// Shows a picture from a camera until the view is left.
+		void ShowPicture(const ShownPicture &picture, double now);
 
 		// Draws only what is different from the last time, on the same display.
 		void Draw(PixelDisplay &display, double now);
@@ -71,6 +75,8 @@ namespace bb::display {
 
 		View view_ = View::FACE;
 		double view_from_ = 0;
+		Image picture_; // for View::PICTURE, in its size there
+		std::string caption_;
 
 		double message_since_ = 0;        // the agent's text
 		std::vector<std::string> output_; // of the last typed command, shown before the agent's text

@@ -51,8 +51,10 @@ namespace bb::llm {
 		const std::vector<Example> kExamples = {
 		    {"Put 'good luck' on the display", {{"show", "good luck"}}},
 		    {"Wipe the display and make a curious face", {{"show"}, {"emote", "question"}}},
+		    {"Photograph this for me", {{"photo"}}},
 		    {"Take a break from the task", {{"task pause"}}},
 		    {"Enough, end it now", {{"task stop"}}},
+		    {"How are you getting on?", {{"status"}}},
 		    {"How tall is Mount Everest?", {}, "question"},
 		    {"Make me a coffee", {}, "unclear"},
 		};
@@ -84,9 +86,9 @@ namespace bb::llm {
 					lists += (i ? ", " : "") + list.names[i];
 			}
 			// A choice of device that BB cannot offer only leads to made-up names.
-			if (const std::size_t end = usage.find("] "); usage.compare(0, 6, "[--on ") == 0 && end != std::string::npos)
+			if (const std::size_t end = usage.find(']'); usage.compare(0, 6, "[--on ") == 0 && end != std::string::npos)
 				if (lists.find(". " + usage.substr(6, end - 6) + " is") == std::string::npos)
-					usage.erase(0, end + 2);
+					usage.erase(0, std::min(end + 2, usage.size()));
 			system += command.name + (usage.empty() ? "" : " " + usage) + ": " + command.help + lists + "\n";
 			names.push_back(command.name);
 		}

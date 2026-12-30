@@ -4,8 +4,8 @@
 #include <map>
 #include <memory>
 
-#include "Jpeg.h"
 #include "bb/Camera.h"
+#include "bb/Jpeg.h"
 
 namespace bb {
 	// Keeps the pictures for whoever asks later.

@@ -35,6 +35,7 @@ namespace bb::display {
 
 	void AgentLink::Poll(double now) {
 		PollStatus(now);
+		PollPicture();
 		for (std::size_t i = 0; i < running_.size();) {
 			const int id = running_[i].id;
 			std::optional<Result> result;
@@ -54,6 +55,21 @@ namespace bb::display {
 			on_result(id, result);
 	}
 
+	void AgentLink::PollPicture() {
+		if (!picture_)
+			return;
+		try {
+			const auto result = picture_->Poll([this](const std::string &line) { picture_lines_.push_back(line); });
+			if (!result)
+				return;
+			picture_.reset();
+			if (result->ok)
+				on_picture(ReadShown(picture_lines_));
+		} catch (const std::exception &) { // the agent has gone, which PollStatus tells
+			picture_.reset();
+		}
+	}
+
 	void AgentLink::PollStatus(double now) {
 		try {
 			if (asked_) {
@@ -63,7 +79,15 @@ namespace bb::display {
 				asked_ = false;
 				if (!result->ok)
 					throw ConnectionError(result->message);
-				on_status(ReadStatus(lines_));
+				const Status status = ReadStatus(lines_);
+				// What was looked at before the display was started is old news.
+				if (looks_ && status.looks != *looks_ && status.looks != 0) {
+					picture_lines_.clear();
+					picture_ = std::make_unique<Client>(Source::KEYBOARD, socket_);
+					picture_->Start("look raw");
+				}
+				looks_ = status.looks;
+				on_status(status);
 			}
 			if (now < next_)
 				return;
@@ -76,6 +100,7 @@ namespace bb::display {
 		} catch (const ConnectionError &) {
 			status_.reset();
 			asked_ = false;
+			looks_.reset();
 			next_ = now + kRetryTime;
 			on_lost();
 		}

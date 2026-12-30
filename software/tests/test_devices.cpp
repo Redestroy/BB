@@ -145,7 +145,8 @@ TEST_CASE_FIXTURE(Fixture, "devices are found on every kind of port") {
 	Usb("1-2.9", "1a86", "7523", "");
 	File(Interface("1-2.9", 0, "ff", "01", "02") + "ttyUSB0/x", "");
 	Usb("1-3", "046d", "0825", "Webcam");
-	Interface("1-3", 0, "0e", "01", "00");
+	File(Interface("1-3", 0, "0e", "01", "00") + "video4linux/video2/name", "Webcam\n");
+	Interface("1-3", 1, "0e", "02", "00");
 	File(Interface("1-3", 2, "01", "01", "00") + "sound/card2/number", "\n");
 	File("proc/asound/card2/pcm0c/info", "");
 	Usb("1-4", "1d50", "606f", "CAN adapter");
@@ -169,7 +170,7 @@ bb
       serial            USB 1-2.9, 1a86:7523, ttyUSB0
       keyboard          USB 1-2.10, USB Keyboard
     device              USB 1-3, Webcam
-      camera_2          USB 1-3
+      camera_2          USB 1-3, video2
       microphone        USB 1-3, hw:2,0
     can                 USB 1-4, CAN adapter, can0
     unknown             USB 1-5, Thing "\ [dead:beef]

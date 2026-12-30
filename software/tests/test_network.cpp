@@ -411,7 +411,7 @@ TEST_CASE("a device sends commands and tasks with its key") {
 		Write(bb.folder.path + "/secret.wav", "x");
 		Write(bb.folder.path + "/secret.mrst", Task("op.9", "A_W 1"));
 		fs::create_symlink(bb.folder.path + "/secret.wav", bb.config + "/link.wav");
-		const std::string refused = "only files in BB's config or assets folder";
+		const std::string refused = "only files in BB's config, assets or photos folder";
 		for (const std::string &file :
 		     {std::string("../secret.wav"), bb.folder.path + "/secret.wav", std::string("/no/such.wav"), std::string("link.wav")})
 			CHECK_MESSAGE(Has(bb.Run(control, "play " + file), refused), file);

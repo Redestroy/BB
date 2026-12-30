@@ -130,7 +130,10 @@ namespace bb {
 				} else if (kind == "08") {
 					functions["storage"];
 				} else if (kind == "0e") {
-					functions["camera"];
+					// One interface of a camera controls it, and has the device. The others bring the pictures.
+					std::string &video = functions["camera"];
+					if (video.empty())
+						video = FirstWith(interface / "video4linux", "video");
 				} else if (kind == "e0" && protocol == "01" && ReadLine(interface / "bInterfaceSubClass") == "01") {
 					functions["bluetooth"];
 				}

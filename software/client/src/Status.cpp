@@ -132,6 +132,8 @@ namespace bb {
 		lines.push_back(Row("metrics").Add(s.metrics.temperature).Add(s.metrics.memory).Add(s.metrics.battery));
 		if (!s.face.empty())
 			lines.push_back(Row("face").Add(s.face));
+		if (s.looks)
+			lines.push_back(Row("looks").Add(s.looks));
 		return lines;
 	}
 
@@ -189,6 +191,8 @@ namespace bb {
 				s.metrics.battery = f.Optional();
 			} else if (f.Key() == "face") {
 				s.face = f.Text();
+			} else if (f.Key() == "looks") {
+				s.looks = f.Int();
 			}
 		}
 		return s;

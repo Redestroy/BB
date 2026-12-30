@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "bb/Client.h"
+#include "bb/Picture.h"
 
 namespace bb::display {
 	class AgentLink {
@@ -15,7 +16,8 @@ namespace bb::display {
 		explicit AgentLink(std::string socket) : socket_(std::move(socket)) {}
 
 		std::function<void(const Status &status)> on_status;
-		std::function<void()> on_lost; // the agent cannot be reached; called with every try
+		std::function<void()> on_lost;                               // the agent cannot be reached; called with every try
+		std::function<void(const ShownPicture &picture)> on_picture; // after a new `look`
 		std::function<void(int id, const std::string &line)> on_output;
 		std::function<void(int id, const Result &result)> on_result;
 
@@ -31,12 +33,16 @@ namespace bb::display {
 			std::unique_ptr<Client> client;
 		};
 		void PollStatus(double now);
+		void PollPicture();
 
 		std::string socket_;
 		std::unique_ptr<Client> status_;
 		std::vector<std::string> lines_;
 		bool asked_ = false;
 		double next_ = 0;
+		std::optional<int> looks_; // in the last status; empty until there is one
+		std::unique_ptr<Client> picture_;
+		std::vector<std::string> picture_lines_;
 		std::vector<Running> running_;
 		std::vector<std::pair<int, Result>> ended_; // to tell in the next Poll
 		int last_id_ = 0;

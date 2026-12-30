@@ -6,6 +6,8 @@
 #include <sstream>
 #include <unistd.h>
 
+#include <turbojpeg.h>
+
 #include "Face.h"
 #include "Input.h"
 #include "Keyboard.h"
@@ -496,6 +498,47 @@ TEST_CASE("tree and task views take the place of the face for a while") {
 	f.status.activity = {6, "emote hot"};
 	f.ui->SetStatus(f.status, 54);
 	CHECK(f.ui->ShownView(56) == View::FACE);
+}
+
+TEST_CASE("a picture takes the place of the face") {
+	const auto jpeg = [](int width, int height, unsigned char red) {
+		std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * 3));
+		for (std::size_t i = 0; i < pixels.size(); i += 3)
+			pixels[i] = red;
+		tjhandle handle = tj3Init(TJINIT_COMPRESS);
+		tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_420);
+		tj3Set(handle, TJPARAM_QUALITY, 95);
+		unsigned char *data = nullptr;
+		std::size_t size = 0;
+		REQUIRE(tj3Compress8(handle, pixels.data(), width, 0, height, TJPF_RGB, &data, &size) == 0);
+		std::string text(reinterpret_cast<char *>(data), size);
+		tj3Free(data);
+		tj3Destroy(handle);
+		return text;
+	};
+	UiFixture f;
+	f.Areas(1);
+	f.ui->ShowPicture({"eye  12:00:00", jpeg(640, 480, 250)}, 2);
+	CHECK(f.ui->ShownView(2) == View::PICTURE);
+	CHECK(f.Areas(2)[0] > 440 * 320);
+	const Color middle = f.display->Layer(0).Pixel(400, 170);
+	CHECK((middle >> 16 & 0xFF) > 240); // red, so the colours are in the right order
+	CHECK((middle & 0xFFFF) < 0x1010);
+	CHECK(f.Areas(2)[1] < 3 * 450); // it ends above the subtitles
+	f.ui->ShowPicture({"eye  12:00:01", jpeg(640, 480, 100)}, 3);
+	f.Areas(3);
+	CHECK((f.display->Layer(0).Pixel(400, 170) >> 16 & 0xFF) < 110);
+
+	f.ui->Press({Key::Kind::ESCAPE, {}});
+	f.Areas(4);
+	CHECK(f.ui->ShownView(4) == View::FACE);
+	CHECK((f.display->Layer(0).Pixel(400, 170) & 0xFFFFFF) != 0x640000);
+	f.ui->ShowPicture({"eye", jpeg(64, 48, 100)}, 5);
+	f.status.activity = {9, "emote"};
+	f.ui->SetStatus(f.status, 6);
+	CHECK(f.ui->ShownView(6) == View::FACE);
+	f.ui->ShowPicture({"eye", "damaged"}, 7); // says so
+	CHECK(f.Areas(7)[0] > 0);
 }
 
 TEST_CASE("cli opens the command line and exit gives the face back") {

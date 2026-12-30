@@ -270,5 +270,5 @@ TEST_CASE("a library from the assets folder opens no other files") {
 	f.Begin();
 	const std::string result = f.Do(Task("op.1", "C_W 60"));
 	INFO(result);
-	CHECK(result.find("only files in BB's config or assets folder") != std::string::npos);
+	CHECK(result.find("only files in BB's config, assets or photos folder") != std::string::npos);
 }

@@ -29,8 +29,8 @@ namespace bb {
 		Status &State() { return status_; }
 
 		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
-		// does not know the folder a command was typed in; those with "assets/" in front, at the assets folder.
-		// With `network` (Call::network) it has to be in one of the two, or this throws std::runtime_error.
+		// does not know the folder a command was typed in; those with "assets/" or "photos/" in front, at the
+		// folder for those. With `network` (Call::network) it has to be in one of the three, or this throws std::runtime_error.
 		std::string Path(const std::string &path, bool network = false) const;
 		// Whether a file is in the assets folder, and so came from a device: what it holds may do no more than a request.
 		bool IsAsset(const std::string &full_path) const;
@@ -40,8 +40,11 @@ namespace bb {
 		// One round of work: the robot controller, the running commands, then the modules.
 		void Tick();
 
+		// Where `photo` puts its pictures. It may not exist yet.
+		const std::string &PhotosFolder() const { return photos_dir_; }
+
 	  private:
-		std::string config_dir_, assets_dir_;
+		std::string config_dir_, assets_dir_, photos_dir_;
 		Status status_;
 		CommandRegistry commands_;
 		HeadNode head_;
