@@ -115,7 +115,8 @@ TEST_CASE("BB's own behaviours wait for a time, and the example task uses one") 
 	Fixture f;
 	fs::copy(BB_SOURCE_DIR "/config/behaviours", f.folder + "/config/behaviours", fs::copy_options::recursive);
 	f.Begin();
-	CHECK(f.List() == Lines{"behaviours/wait.mrsb", "  wait  for C_W", "  wait_until  for C_T"});
+	CHECK(f.List() ==
+	      Lines{"behaviours/wait.mrsb", "  wait  for C_W", "  wait_until  for C_T", "  wait_speech  for C_? audio.speech"});
 	f.Start(Task("op.1", "C_W 0.3"));
 	REQUIRE(f.Until([&] { return f.Task().path == Lines{"op.1", "wait"}; }));
 	CHECK(f.Task().action == "wait 1 s");

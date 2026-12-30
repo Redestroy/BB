@@ -1,5 +1,6 @@
 #include "bb/HeadNode.h"
 
+#include <algorithm>
 #include <chrono>
 #include <stdexcept>
 
@@ -87,10 +88,27 @@ namespace bb {
 	}
 
 	void HeadNode::Build(const std::string &definition) {
-		auto robot = std::make_unique<MRS::Device::Robot>(MRS::Device::BuildRobot(definition, devices_, platform_));
+		// MRS takes only tasks whose fields the robot can provide, so it has to know what BB's own processors write.
+		std::vector<std::unique_ptr<MRS::Environment::IViewProcessor>> processors;
+		MRS::Environment::ProcessorCatalog catalog = MRS::Environment::ProcessorCatalog::Default();
+		for (const auto &make : processors_) {
+			processors.push_back(make());
+			const auto described = MRS::Environment::ProcessorCatalog::FromProcessors({processors.back().get()});
+			for (const auto &entry : described.Entries())
+				catalog.Add(entry);
+		}
+		MRS::Device::BuildOptions options;
+		options.catalog = &catalog;
+		auto robot = std::make_unique<MRS::Device::Robot>(MRS::Device::BuildRobot(definition, devices_, platform_, options));
 		MRS::Robot::ControllerConfig config;
 		config.robot = "bb";
 		controller_ = std::make_unique<MRS::Robot::RobotController>(*robot, library_, functions_, config);
+		for (auto &processor : processors) {
+			const std::vector<std::string> views = processor->Subscriptions();
+			if (std::any_of(views.begin(), views.end(),
+			                [&](const std::string &view) { return robot->self.views.count(view) > 0; }))
+				controller_->Model().chain.Add(std::move(processor));
+		}
 		robot_ = std::move(robot);
 	}
 

@@ -42,6 +42,12 @@ namespace bb {
 		// The functions that F_X can name in tasks and behaviours (MRS spec 02 §8): those of MRS, and what modules add.
 		MRS::Task::FunctionRegistry &Functions() { return functions_; }
 
+		// A view processor (MRS spec 05) for every robot from now on: `make` is called at each build of the tree. The robot has
+		// it when one of its devices gives a view that it subscribes to. For Module::Setup.
+		void AddProcessor(std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()> make) {
+			processors_.push_back(std::move(make));
+		}
+
 		// Replaces the tree with the one in `definition` (.mrsd text, MRS spec 04). The head node in it needs a parameter
 		// `id` of at least 1. Throws MRS::BuildError for a bad definition, and keeps the tree it had. Throws
 		// std::logic_error while Busy().
@@ -69,6 +75,7 @@ namespace bb {
 		LocalPlatform platform_;
 		MRS::Task::FunctionRegistry functions_;
 		MRS::Task::BehaviourLibrary library_;
+		std::vector<std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()>> processors_;
 		std::string definition_;
 		std::unique_ptr<MRS::Device::Robot> robot_;
 		std::unique_ptr<MRS::Robot::RobotController> controller_; // refers to *robot_

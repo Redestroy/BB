@@ -58,7 +58,7 @@ A_4: A_N/
 
 A behaviour library, a `.mrsb` file, says what BB can do to make a condition true ([MRS spec 03 §7](https://github.com/Redestroy/MRS/blob/spatial-3d/MRS_Projects/Spatial3D/spec/03_Tasks_and_Execution.md#7-the-behaviour-library)). A task does not name a behaviour. It states its start condition, and BB runs the matching behaviour until that condition is true.
 
-BB has two behaviours of its own, in [`wait.mrsb`](../../config/behaviours/wait.mrsb): they wait until a time condition (`C_W` or `C_T`) is true. [`behaviours.mrst`](../../config/tasks/behaviours.mrst) is a task that uses one.
+BB has three behaviours of its own, in [`wait.mrsb`](../../config/behaviours/wait.mrsb): they wait for a time condition (`C_W` or `C_T`), or until [someone speaks](../../audio/README.md) (`C_?` with `audio.speech`). [`behaviours.mrst`](../../config/tasks/behaviours.mrst) is a task that uses one.
 
 | Command | What it does |
 | --- | --- |
@@ -85,7 +85,7 @@ A_3: A_N/
 
 - **Repeats:** a behaviour starts again from its first action until the condition is true. Put an `A_W` in it, or a short command runs many times a second.
 - **Commands:** `A_RUN` works as in a task. A command that still runs when the condition becomes true is ended.
-- **What BB knows:** without a robot body, only time (`C_W`, `C_T`) and how other tasks ended (`C_S`). The MRS library for drones loads too, but its behaviours need devices and values that BB does not have; `behaviour list` says so for each.
+- **What BB knows:** without a robot body, only time (`C_W`, `C_T`), how other tasks ended (`C_S`) and [what it hears](../../audio/README.md#world-fields) (`C_?`, `C_m`). The MRS library for drones loads too, but its behaviours need devices and values that BB does not have; `behaviour list` says so for each.
 - **Mistakes:** a file with a mistake is left out as a whole. `behaviour load` and `behaviour list` say what is wrong, and so does the agent's log at the start.
 - **Names:** each behaviour needs a name that no other file uses.
 - **Functions:** `F_X` can name the functions built into MRS. To add one, use `HeadNode::Functions` in the `Setup` of a module.
