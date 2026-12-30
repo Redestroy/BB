@@ -209,6 +209,9 @@ namespace bb {
 			return "there is no stream with this address";
 		if (errors.find("Failed to connect") != std::string::npos)
 			return "it cannot be reached";
+		// Without an error there may still be notes from the decoder, which say nothing about the end.
+		if (GavePictures() && errors.find("ERROR: ") == std::string::npos)
+			return "the stream ended";
 		return PipelineCameraNode::Explain(errors);
 	}
 } // namespace bb

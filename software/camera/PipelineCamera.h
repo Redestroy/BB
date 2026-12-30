@@ -43,6 +43,8 @@ namespace bb {
 		virtual std::string Explain(const std::string &errors) const;
 		// Seconds without a picture that are a failure. Some webcams need a few to start.
 		virtual double Patience() const { return 8; }
+		// Whether the program that runs, or ended last, has given a picture.
+		bool GavePictures() const { return first_.has_value(); }
 
 	  private:
 		bool open_ = false;

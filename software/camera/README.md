@@ -114,7 +114,7 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | `[store]` `seconds`, `megabytes` | How much BB remembers of each camera. It stays in memory; only `photo` writes to the SD card |
 | `[stream NAME]` `url`, `key_file`, `width`, `rate` | A [camera on the network](#a-camera-on-the-network). The height follows from the shape of its picture |
 | `[motion]` `difference` | By how many percent of full brightness a point has to change |
-| `area` | How many percent of the picture have to change |
+| `area` | How many percent of the picture have to change. With 1, something small or far away goes unnoticed; 0.1 finds more, but noise may count as motion in the dark |
 | `still` | Seconds without a change that end a motion |
 | `[virtual]` `rate` | Pictures a second from a folder |
 | `[photo]` `keep_free` | Megabytes that stay free on the disk with the photos |

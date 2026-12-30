@@ -465,6 +465,13 @@ TEST_CASE_FIXTURE(WebcamFixture, "a camera that sends a stream") {
 			       "robot_eye  main  does not work: it wants a user and password; camera/README.md says where to put them";
 		}));
 	}
+	SUBCASE("it ends") {
+		fs::remove_all(path + "/nothing/sys");
+		File("camera.local.conf", stream);
+		Program("echo 'NvMMLiteOpen : Block : BlockType = 261' >&2; cat \"$BB_TEST_PICTURE\"; sleep 0.3");
+		Begin();
+		CHECK(Until([this] { return Camera() == "robot_eye  main  does not work: the stream ended"; }));
+	}
 	SUBCASE("the key file is not there") {
 		File("camera.local.conf", stream + "key_file = /nowhere/key\n[camera]\nuse = robot_eye\n");
 		Begin();
