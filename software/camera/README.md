@@ -44,6 +44,7 @@ password: PASSWORD
 ```
 
 - **The login** is never in the device tree or in BB's messages. While the stream runs, other users of the Jetson can see it in the list of processes.
+- **To try it without a camera,** run [`tools/test-stream.py`](../tools/test-stream.py)` 8654` on the Jetson and use `rtsp://127.0.0.1:8654/eye`.
 - **`rtsp://` is not encrypted.** Use it only in your own network, or `rtsps://` if the camera has it.
 - **When it cannot be reached,** `camera` says so, and BB tries again every 2 seconds.
 
