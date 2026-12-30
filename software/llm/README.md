@@ -87,7 +87,7 @@ For `do`: the text, the commands it may use, and the names of faces, audio files
 
 `bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. [`Usage.h`](src/Usage.h) is the log and the limits. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
-[`trial/`](trial/) has 75 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 57 of the 60 English ones right, in 0.6 seconds each, and 13 of the 15 Latvian ones.
+[`trial/`](trial/) has 84 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 63 of the 67 English ones right, in 0.6 seconds each, and 14 of the 17 Latvian ones.
 
 ```sh
 python trial/try-model.py qwen3.5:9b
