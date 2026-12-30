@@ -98,10 +98,10 @@ namespace bb {
 			newest = std::move(next);
 		if (newest) {
 			seen_ = t;
-			problem_.clear();
 			if (!first_)
 				first_ = t;
 			if (t - *first_ >= kSettle) {
+				problem_.clear();
 				try {
 					const JpegSize size = ReadJpegSize(*newest);
 					out.push_back(ToView({t, LocalName(), size.width, size.height, PictureFormat::JPEG, std::move(*newest)}));
