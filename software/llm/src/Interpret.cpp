@@ -57,6 +57,19 @@ namespace bb::llm {
 		};
 	} // namespace
 
+	Prompt MakeQuestion(const Request &request) {
+		Prompt prompt;
+		prompt.system =
+		    "You are BB, a small robot head with a face on a display. Answer in English from what you know, in plain text "
+		    "without Markdown, lists or emoji, because the answer appears as subtitles. Give only the answer and stop: no "
+		    "remarks about yourself, no offers. One to three short sentences are enough, but explain how something is done "
+		    "with every step it needs. Only when a question is about the current time or date, weather, news or connected "
+		    "devices, say in one sentence that you cannot know that.";
+		prompt.text = request.text;
+		prompt.max_tokens = 500;
+		return prompt;
+	}
+
 	Prompt MakePrompt(const Request &request, bool with_private) {
 		std::string system = std::string(kTask) + "\nCommands:\n";
 		Json names = Json::array();
@@ -144,7 +157,7 @@ namespace bb::llm {
 		Answer AskAndLog(const Request &request, const BackendInfo &backend) {
 			if (backend.is_private)
 				CheckReachable(backend);
-			const Prompt prompt = MakePrompt(request, backend.is_private);
+			const Prompt prompt = request.commands.empty() ? MakeQuestion(request) : MakePrompt(request, backend.is_private);
 			std::optional<Booking> booking;
 			try {
 				booking.emplace(UsageFolder(), backend.name, backend.model,
@@ -176,13 +189,28 @@ namespace bb::llm {
 				throw std::runtime_error(answer.problem);
 			return answer;
 		}
+
+		// The answer to a question as lines `answer ...`.
+		std::string Words(const Answer &answer) {
+			std::string lines;
+			for (const std::string &line : CleanLines(answer.text))
+				if (line.find_first_not_of(" \t") != std::string::npos)
+					lines += "answer\t" + Field(line) + "\n";
+			if (lines.empty())
+				throw std::runtime_error(answer.cut ? "the answer was too long" : "its answer was empty");
+			if (answer.cut)
+				lines.insert(lines.size() - 1, " ...");
+			return lines;
+		}
 	} // namespace
 
 	bool Interpret(const Request &request, std::ostream &out) {
 		for (const BackendInfo &backend : request.backends) {
 			try {
 				const Answer answer = AskAndLog(request, backend);
-				const std::string lines = ReadAnswer(request, answer.text);
+				if (answer.cut && !request.commands.empty())
+					throw std::runtime_error("the answer was too long");
+				const std::string lines = request.commands.empty() ? Words(answer) : ReadAnswer(request, answer.text);
 				out << "used\t" << Field(backend.name) << "\t" << Field(backend.model) << "\t" << answer.tokens_in << "\t"
 				    << answer.tokens_out << "\n"
 				    << lines;

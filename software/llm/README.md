@@ -1,4 +1,4 @@
-# Commands in plain words
+# Commands and questions in plain words
 
 `do` takes a text in plain words and lets a language model turn it into BB commands:
 
@@ -9,6 +9,14 @@ bb run do "look serious and say hello on the screen"
 ```
 
 It works the same on BB's keyboard and [over the network](../network/README.md) with a key that may control BB.
+
+`ask` answers a question. The answer is printed and shown on the display:
+
+```sh
+bb run ask "why is the sky blue?"
+```
+
+An answer is only text, which BB never runs. Each question stands alone: BB does not remember the one before. It gets no command output and no names, only the question.
 
 ## Set it up
 
@@ -26,15 +34,30 @@ It works the same on BB's keyboard and [over the network](../network/README.md) 
 
 At most five commands come from one text, and they stop at the first that fails. A question, or a text that fits no command, runs nothing. A text that is only the name of a command, such as `do status`, needs no model.
 
+## Which model answers
+
+| Request | Backends, in this order |
+| --- | --- |
+| `do` | `local`, then `haiku` |
+| `ask` | `local`, then `haiku` |
+| `ask` with a complex question | `haiku`, then `local` |
+
+A question is complex when it has two of these signs: longer than 400 characters (longer than 1500 counts twice), three or more sentences, a word such as "explain" or "compare", code or a list. A question with "how do I", "how can I", "how to" or "step by step" is always complex, because the local model made mistakes in instructions. All of this is in [`llm.conf`](../config/README.md#llmconf).
+
+To choose by hand:
+
+- `ask --model haiku TEXT` and `do --model haiku TEXT` use only that model, for this one request.
+- `llm use question haiku` changes the first choice for every `ask`, also after a restart, until `llm use question default`. `command` and `complex` work the same. `llm use` shows what is used now.
+
 ## When the model is off
 
 Before each request BB asks the server which models it has. That tells whether the model can be reached, not whether its computer is on, and it loads nothing into graphics memory. After a second without an answer, or when the request itself fails, BB goes to the next backend in the list, or says why there was no answer.
 
-So to keep graphics memory for something else, quit Ollama. While it runs, the next `do` loads the model again.
+So to keep graphics memory for something else, quit Ollama. While it runs, the next `do` or `ask` loads the model again.
 
 ## Paid services
 
-Claude, Gemini and OpenRouter are in [`llm.conf`](../config/llm.conf). By default `do` uses Claude Haiku when the local model does not answer. Each needs a key of its own; a Claude or Google subscription does not include one.
+Claude, Gemini and OpenRouter are in [`llm.conf`](../config/llm.conf). By default Claude Haiku answers complex questions, and everything else when the local model does not answer. Each needs a key of its own; a Claude or Google subscription does not include one.
 
 1. Make a key on the provider's page, set a monthly limit there and turn automatic top-up off.
 2. Put it in the file that `key_file` names, as the user who runs BB. This keeps it out of the shell's history:
@@ -49,7 +72,7 @@ mkdir -p ~/.config/bb/llm && cd ~/.config/bb/llm
 | `claude.key` | `x-api-key: KEY` |
 | `gemini.key`, `openrouter.key` | `Authorization: Bearer KEY` |
 
-Without its key file, a backend is passed over. To use one for `do`, name it in `[route command]`.
+Without its key file, a backend is passed over. To use one by default, name it in a `[route ...]` section.
 
 - **Limits:** $0.25 a day, $10 a month and 10 requests a minute, for each paid backend. Before a request BB adds the most it can cost to what was used. If that goes over a limit, BB does not send it and goes to the next backend.
 - **Usage:** `bb run llm usage` shows today and this month. BB logs the time, backend, model, tokens and cost of each request in `~/.local/state/bb`, one file for each month, but never the text.
@@ -57,7 +80,7 @@ Without its key file, a backend is passed over. To use one for `do`, name it in 
 
 ## What a model gets to know
 
-The text, the commands it may use, and the names of faces, audio files, task files, programs and APIs. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
+For `do`: the text, the commands it may use, and the names of faces, audio files, task files, programs and APIs. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
 
 ## Code
 

@@ -14,6 +14,7 @@
 #include <sstream>
 #include <thread>
 
+#include "../agent/llm/LlmConfig.h"
 #include "Interpret.h"
 #include "bb/Agent.h"
 #include "bb/Modules.h"
@@ -62,10 +63,11 @@ namespace {
 				if (status != 200)
 					response.set_content(Json{{"error", {{"message", "out of memory"}}}}.dump(), "application/json");
 				else
-					response.set_content(Json{{"choices", {{{"message", {{"content", answer}}}, {"finish_reason", "stop"}}}},
-					                          {"usage", {{"prompt_tokens", 400}, {"completion_tokens", 20}}}}
-					                         .dump(),
-					                     "application/json");
+					response.set_content(
+					    Json{{"choices", {{{"message", {{"content", answer}}}, {"finish_reason", finish_reason}}}},
+					         {"usage", {{"prompt_tokens", 400}, {"completion_tokens", 20}}}}
+					        .dump(),
+					    "application/json");
 			});
 			server_.Post("/v1/messages", [this](const httplib::Request &request, httplib::Response &response) {
 				const std::lock_guard<std::mutex> lock(mutex_);
@@ -110,6 +112,7 @@ namespace {
 		std::string url;
 		std::atomic<int> checks{0}, requests{0};
 		std::atomic<bool> wait{false};
+		std::string finish_reason = "stop";
 		std::string stop_reason = "end_turn"; // of Claude's interface
 
 	  private:
@@ -238,7 +241,7 @@ TEST_CASE("the text may have quotes in it") {
 	CHECK(model.Last()["messages"][1]["content"] == "what's up");
 	f.Error(bb::JoinWords({"do", "it's \"me\""}));
 	CHECK(model.Last()["messages"][1]["content"] == "it's \"me\"");
-	CHECK(Contains(f.Error("do"), "usage: do TEXT"));
+	CHECK(Contains(f.Error("do"), "usage: do [--model NAME] TEXT"));
 	CHECK(Contains(f.Error("do " + std::string(3000, 'x')), "longer than 2000"));
 	CHECK(model.requests == 3);
 }
@@ -622,4 +625,114 @@ TEST_CASE("mistakes in the settings of paid backends are named") {
 	CHECK(Contains(error("price = 1 5\n[limits]\nday = lots\n"), "expected an amount"));
 	CHECK(Contains(error("price = 1 5\nkey_file = /key\nurl = http://host/v1\n"), "unencrypted"));
 	CHECK(Contains(error("price = 1 5\n[commands]\nrun = llm usage\n"), "can never use 'llm usage'"));
+}
+
+TEST_CASE("ask answers in words and shows them") {
+	Model model("The sky scatters\nblue\tlight.\n\n");
+	Fixture f(model);
+	const bb::Result result = f.Run("ask why's the sky blue?", bb::Source::KEYBOARD);
+	CHECK(result.ok);
+	CHECK(result.message == "answered by pc");
+	CHECK(f.lines == Lines{"The sky scatters", "blue light."});
+	CHECK(f.agent->State().message == "The sky scatters\nblue light.");
+	const Json sent = model.Last();
+	CHECK(sent["messages"][1]["content"] == "why's the sky blue?");
+	CHECK(sent["max_tokens"] == 500);
+	CHECK_FALSE(sent.contains("response_format"));
+	CHECK_FALSE(Contains(model.System(), "emote")); // no commands
+
+	model.finish_reason = "length"; // the start is better than nothing
+	CHECK(f.Run("ask x").ok);
+	CHECK(f.lines.back() == "blue light. ...");
+	model.finish_reason = "stop";
+	model.Answer("");
+	CHECK(Contains(f.Error("ask x"), "pc: its answer was empty"));
+	CHECK(Contains(f.Error("ask"), "usage: ask"));
+	CHECK(Contains(f.Error("ask " + std::string(9000, 'x')), "longer than 8000"));
+}
+
+TEST_CASE("an answer is never run") {
+	Model model(Commands({{"emote", "serious"}}));
+	Fixture f(model);
+	CHECK(f.Run("ask look serious").ok);
+	CHECK(f.Emote().empty());
+	CHECK(Contains(f.Error("yes"), "nothing is waiting"));
+}
+
+namespace {
+	// Three models that say who they are.
+	struct Routes {
+		Model a{"I am a"}, b{"I am b"}, c{"I am c"};
+		Fixture f{Backend("a", a.url) + Backend("b", b.url) + Backend("c", c.url) +
+		          "[route command]\nuse = a\n[route question]\nuse = b\n[route complex]\nuse = c, b\n"
+		          "[complex]\nwords = compare, step by step\n" +
+		          kLevels};
+		std::string Who(const std::string &line) {
+			const bb::Result result = f.Run(line);
+			CHECK(result.ok);
+			return f.lines.back() + " / " + result.message;
+		}
+	};
+	const std::string kComplex = "Compare a cat with a dog. Which is faster? Which is louder?";
+} // namespace
+
+TEST_CASE("a question goes to the model for its kind") {
+	Routes r;
+	CHECK(r.Who("ask who are you?") == "I am b / answered by b");
+	CHECK(r.Who("ask " + kComplex) == "I am c / answered by c");
+	CHECK(r.Who("ask --model a " + kComplex) == "I am a / answered by a");
+	CHECK(r.a.Last()["messages"][1]["content"] == kComplex);
+	CHECK(Contains(r.f.Error("ask --model nobody hi"), "no language model 'nobody'; there is a, b, c"));
+	CHECK(Contains(r.f.Error("ask --model"), "--model needs"));
+	CHECK(Contains(r.f.Error("ask --model a"), "usage: ask"));
+
+	r.a.Answer(Commands({{"emote", "serious"}}));
+	r.b.Answer(Commands({{"emote", "tired"}}));
+	CHECK(r.f.Run("do be yourself").ok);
+	CHECK(r.f.Emote() == "serious");
+	CHECK(r.f.Run("do --model b be yourself").ok);
+	CHECK(r.f.Emote() == "tired");
+}
+
+TEST_CASE("--model asks no other model") {
+	Model model("hello");
+	Fixture f(Backend("pc", kOff) + Backend("other", model.url) + "[route command]\nuse = pc, other\n" + kLevels);
+	CHECK(f.Error("ask --model pc hi") == "no language model answered: pc: not reachable");
+	CHECK(f.Run("ask hi").ok);
+	CHECK(f.lines == Lines{"pc: not reachable", "hello"});
+}
+
+TEST_CASE("llm use picks a model until it is changed back") {
+	Routes r;
+	CHECK(r.f.Run("llm use question a").ok);
+	CHECK(r.Who("ask hi") == "I am a / answered by a");
+	CHECK(r.Who("ask " + kComplex) == "I am a / answered by a");
+	r.f.agent.reset(); // also after a restart
+	r.f.agent = std::make_unique<bb::Agent>(r.f.folder, bb::MakeModules());
+	CHECK(r.Who("ask hi") == "I am a / answered by a");
+	CHECK(r.f.Run("llm use").message == "there is a, b, c");
+	CHECK(r.f.lines == Lines{"command:   a", "complex:   c, then b", "question:  a, then b  (picked with 'llm use')"});
+	CHECK(r.f.Run("llm use question default").ok);
+	CHECK(r.Who("ask hi") == "I am b / answered by b");
+	CHECK(Contains(r.f.Error("llm use question nobody"), "no language model 'nobody'"));
+	CHECK(Contains(r.f.Error("llm use sometimes a"), "usage: llm use"));
+}
+
+TEST_CASE("signs of a complex question") {
+	bb::Complexity c;
+	c.words = {"plan", "step by step"};
+	CHECK(c.Score("Why is the sky blue?") == 0);
+	CHECK(c.Score("What is version 3.5?") == 0);
+	CHECK(c.Score("Water my plant") == 0);
+	CHECK(c.Score("Make a plan!") == 1);
+	CHECK(c.Score("Tell me step-by-step.") == 1);
+	CHECK(c.Score("One. Two? Three") == 1);
+	CHECK(c.Score(std::string(401, 'x')) == 1);
+	CHECK(c.Score(std::string(1501, 'x')) == 2);
+	CHECK(c.Score("What does if (a == b) do") == 1);
+	CHECK(c.Score("Sort these: 1) milk 2) bread") == 1);
+	CHECK(c.Score("It is hot - too hot") == 0);
+	c.always = {"how do i"};
+	CHECK(c.Score("How do I fix it?") == c.points);
+	CHECK(c.Score("How does it work?") == 0);
 }

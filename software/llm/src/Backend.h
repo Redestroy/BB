@@ -1,5 +1,5 @@
 #pragma once
-// Asks one model for an answer in a fixed JSON form, over the OpenAI-style chat interface that Ollama, Gemini
+// Asks one model for an answer over the OpenAI-style chat interface that Ollama, Gemini
 // and OpenRouter have, or over Claude's own.
 #include <cstdint>
 #include <string>
@@ -9,12 +9,13 @@
 namespace bb::llm {
 	struct Prompt {
 		std::string system, text;
-		std::string schema; // the JSON schema of the answer
+		std::string schema; // the JSON schema of the answer, or empty for plain text
 		int max_tokens = 1000;
 	};
 	struct Answer {
 		std::string text;
 		std::string problem; // why there is no usable text, or empty
+		bool cut = false;    // it was longer than max_tokens; `text` is the start
 		long tokens_in = 0, tokens_out = 0;
 	};
 

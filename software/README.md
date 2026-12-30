@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md) and [commands in plain words](llm/README.md).
+`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md) and [commands and questions in plain words](llm/README.md).
 
 ## Build and run
 
@@ -30,7 +30,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
-| [`llm/`](llm/README.md) | The program that asks a language model, for `do` |
+| [`llm/`](llm/README.md) | The program that asks a language model, for `do` and `ask` |
 | [`config/`](config/) | What the agent reads when it runs |
 | [`autostart/`](autostart/README.md) | Starting the agent and the display at power-on |
 | [`tests/`](tests/) | Tests |
@@ -124,7 +124,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
-| Plain words: `do`, `yes`, `llm usage` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
+| Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

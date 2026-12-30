@@ -1,6 +1,8 @@
 #include "LlmConfig.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 #include <filesystem>
 #include <locale>
 #include <sstream>
@@ -48,6 +50,23 @@ namespace bb {
 				limits.minute = std::stoi(value);
 			} else
 				throw std::runtime_error("unknown setting '" + key + "'");
+		}
+
+		void SetComplexity(Complexity &complexity, const std::string &key, const std::string &value) {
+			if (key == "words" || key == "always") {
+				(key == "words" ? complexity.words : complexity.always) = List(value);
+				return;
+			}
+			int *const number = key == "points"        ? &complexity.points
+			                    : key == "longer"      ? &complexity.longer
+			                    : key == "much_longer" ? &complexity.much_longer
+			                    : key == "sentences"   ? &complexity.sentences
+			                                           : nullptr;
+			if (!number)
+				throw std::runtime_error("unknown setting '" + key + "'");
+			if (value.empty() || value.size() > 5 || value.find_first_not_of("0123456789") != std::string::npos)
+				throw std::runtime_error(key + " is a whole number");
+			*number = std::stoi(value);
 		}
 
 		void SetBackend(LlmBackend &backend, const std::string &key, const std::string &value) {
@@ -110,11 +129,15 @@ namespace bb {
 					return [&backend = config.backends[name]](const std::string &key, const std::string &value) {
 						SetBackend(backend, key, value);
 					};
-				if (kind == "route" && name == "command" && rest.empty())
-					return [&config](const std::string &key, const std::string &value) {
+				if (kind == "route" && (name == "command" || name == "question" || name == "complex") && rest.empty())
+					return [&route = config.routes[name]](const std::string &key, const std::string &value) {
 						if (key != "use")
 							throw std::runtime_error("unknown setting '" + key + "'");
-						config.command_route = List(value);
+						route = List(value);
+					};
+				if (kind == "complex" && name.empty())
+					return [&complexity = config.complexity](const std::string &key, const std::string &value) {
+						SetComplexity(complexity, key, value);
 					};
 				if (kind == "limits" && name.empty())
 					return [&config](const std::string &key, const std::string &value) { SetLimit(config.limits, key, value); };
@@ -124,10 +147,44 @@ namespace bb {
 							throw std::runtime_error("unknown setting '" + key + "'");
 						SetLevel(agent, config, key == "run" ? LlmConfig::Level::RUN : LlmConfig::Level::ASK, value);
 					};
-				throw std::runtime_error("a section is [backend NAME], [route command], [limits] or [commands]");
+				throw std::runtime_error("a section is [backend NAME], [route command], [route question], [route complex], "
+				                         "[complex], [limits] or [commands]");
 			});
 		}
 	} // namespace
+
+	int Complexity::Score(const std::string &text) const {
+		const int size = static_cast<int>(text.size());
+		int score = size > much_longer ? 2 : size > longer ? 1 : 0;
+
+		int ends = 0;
+		for (std::size_t i = 0; i < text.size(); ++i)
+			if (std::strchr(".?!", text[i]) && (i + 1 == text.size() || text[i + 1] == ' '))
+				++ends;
+		if (text.find_last_of(".?!") != text.size() - 1)
+			++ends; // the last one has no mark
+		score += ends >= sentences;
+
+		// Whole words only: "plan" is not in "plant". Anything but letters and digits becomes a space.
+		std::string plain = " ";
+		for (const char c : text)
+			plain += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c)))
+			                                                     : ' ';
+		plain += ' ';
+		const auto any = [&plain](const std::vector<std::string> &list) {
+			return std::any_of(list.begin(), list.end(),
+			                   [&plain](const std::string &word) { return plain.find(" " + word + " ") != std::string::npos; });
+		};
+		if (any(always))
+			return std::max(points, score);
+		score += any(words);
+
+		// Code, or a list such as "1) ... 2) ..." or "- ... - ...".
+		const auto has = [&text](const char *part) { return text.find(part) != std::string::npos; };
+		score += has("```") || has("{") || has("();") || has("==") || (has("1)") && has("2)")) || (has("1.") && has("2.")) ||
+		         text.find(" - ") != text.rfind(" - ");
+		return score;
+	}
 
 	LlmConfig ReadLlmConfig(Agent &agent) {
 		LlmConfig config;
@@ -145,11 +202,18 @@ namespace bb {
 			if (!backend.key_file.empty() && backend.url.compare(0, 7, "http://") == 0 && !StaysLocal(backend.url))
 				throw std::runtime_error(where + "would send its key unencrypted; use https://");
 		}
-		for (const std::string &name : config.command_route)
-			if (!config.backends.count(name))
-				throw std::runtime_error("[route command] names '" + name + "', but there is no [backend " + name + "]");
-		if (config.command_route.empty())
+		if (config.routes["command"].empty())
 			throw std::runtime_error("[route command] in llm.conf names no backend");
+		if (config.routes["question"].empty())
+			config.routes["question"] = config.routes["command"];
+		if (config.routes["complex"].empty())
+			config.routes["complex"] = config.routes["question"];
+		for (const std::string kind : {"command", "question", "complex"}) {
+			const std::vector<std::string> &route = config.routes[kind];
+			for (const std::string &name : route)
+				if (!config.backends.count(name))
+					throw std::runtime_error("[route " + kind + "] names '" + name + "', but there is no [backend " + name + "]");
+		}
 		if (config.commands.empty())
 			throw std::runtime_error("[commands] in llm.conf allows no command");
 		return config;
