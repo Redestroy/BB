@@ -3,3 +3,4 @@ build-*/
 config/commands.local.conf
 config/display.local.conf
 config/llm.local.conf
+config/voice.local.conf

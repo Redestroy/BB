@@ -67,7 +67,8 @@ namespace bb {
 		const bool query = command && command->query;
 		if (auto *job = std::get_if<std::unique_ptr<Job>>(&outcome)) {
 			if (*job) {
-				running_.emplace(id, Running{line, source, query, std::move(call.print), std::move(done), std::move(*job)});
+				running_.emplace(
+				    id, Entry{command->name, line, source, query, std::move(call.print), std::move(done), std::move(*job)});
 				UpdateRunning();
 				return id;
 			}
@@ -91,6 +92,14 @@ namespace bb {
 	void CommandRunner::CancelAll() {
 		while (!running_.empty())
 			Cancel(running_.begin()->first);
+	}
+
+	std::vector<std::uint64_t> CommandRunner::Running(const std::string &command) const {
+		std::vector<std::uint64_t> ids;
+		for (const auto &entry : running_)
+			if (entry.second.name == command)
+				ids.push_back(entry.first);
+		return ids;
 	}
 
 	void CommandRunner::Poll() {
@@ -121,7 +130,7 @@ namespace bb {
 
 	void CommandRunner::Finish(std::uint64_t id, const Result &result) {
 		const auto it = running_.find(id);
-		Running ended = std::move(it->second);
+		Entry ended = std::move(it->second);
 		running_.erase(it);
 		ended.job.reset();
 		UpdateRunning();

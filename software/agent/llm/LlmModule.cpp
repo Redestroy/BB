@@ -17,15 +17,14 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
-#include <unistd.h>
 
 #include "../commands/CommandConfig.h"
 #include "../face/Faces.h"
+#include "Helper.h"
 #include "LlmConfig.h"
 #include "bb/Agent.h"
 #include "bb/Devices.h"
 #include "bb/Modules.h"
-#include "bb/Process.h"
 #include "bb/Text.h"
 
 namespace bb {
@@ -37,33 +36,6 @@ namespace bb {
 		constexpr std::size_t kMaxCommands = 5;    // that one text can become
 		constexpr std::size_t kMaxNames = 100;     // of one kind, for the model
 		constexpr std::chrono::seconds kHold{60};  // how long `yes` is possible
-
-		// bb-llm, next to the program that runs. $BB_LLM is for the tests.
-		std::string Helper() {
-			if (const char *program = std::getenv("BB_LLM"); program && *program)
-				return program;
-			char path[4096];
-			const ssize_t n = readlink("/proc/self/exe", path, sizeof path);
-			const std::string self(path, n > 0 ? static_cast<std::size_t>(n) : 0);
-			return self.substr(0, self.rfind('/') + 1) + "bb-llm";
-		}
-
-		// One field of a request line; llm/src/Request.h has the format.
-		std::string Field(const std::string &text) {
-			std::string field = CleanLine(text);
-			std::replace(field.begin(), field.end(), '\t', ' ');
-			return field;
-		}
-
-		std::vector<std::string> Fields(const std::string &line) {
-			std::vector<std::string> fields(1);
-			for (const char c : line)
-				if (c == '\t')
-					fields.emplace_back();
-				else
-					fields.back() += c;
-			return fields;
-		}
 
 		std::string Lower(std::string text) {
 			for (char &c : text)
@@ -103,62 +75,6 @@ namespace bb {
 			return names;
 		}
 
-		using Route = std::vector<std::string>;
-
-		// The last lines of every request.
-		std::string Backends(const LlmConfig &config, const Route &route) {
-			std::string request;
-			for (const std::string &name : route) {
-				const LlmBackend &backend = config.backends.at(name);
-				const llm::Price price = backend.price.value_or(llm::Price{});
-				std::ostringstream line;
-				line.imbue(std::locale::classic());
-				line << "backend\t" << Field(name) << "\t" << (backend.claude ? "claude" : "openai") << "\t" << Field(backend.url)
-				     << "\t" << Field(backend.model) << "\t" << Field(backend.effort) << "\t" << backend.timeout << "\t"
-				     << (backend.is_private ? "private" : "cloud") << "\t" << Field(backend.key_file) << "\t" << price.in << "\t"
-				     << price.out << "\n";
-				request += line.str();
-			}
-			std::ostringstream limits;
-			limits.imbue(std::locale::classic());
-			limits << "limits\t" << config.limits.day << "\t" << config.limits.month << "\t" << config.limits.minute << "\n";
-			request += limits.str();
-			return request;
-		}
-
-		// Starts bb-llm.
-		std::unique_ptr<Job> StartHelper(const LlmConfig &config, const Route &route, const std::string &request) {
-			double timeout = 5;
-			for (const std::string &name : route)
-				timeout += config.backends.at(name).timeout + 5;
-			return StartProcess({{Helper()}, "", timeout, request});
-		}
-
-		// What bb-llm says, for every kind of request.
-		struct Reply {
-			std::string kind, used, failed, other;
-			std::vector<std::string> lines; // commands, or an answer in words
-
-			void Take(const std::string &line) {
-				const std::vector<std::string> fields = Fields(line);
-				if (fields[0] == "failed" && fields.size() == 3)
-					failed += (failed.empty() ? "" : "; ") + fields[1] + ": " + fields[2];
-				else if (fields[0] == "kind" && fields.size() == 2)
-					kind = fields[1];
-				else if ((fields[0] == "run" || fields[0] == "answer") && fields.size() == 2)
-					lines.push_back(fields[1]);
-				else if (fields[0] == "used" && fields.size() == 5)
-					used = fields[1];
-				else if (other.empty())
-					other = line;
-			}
-			// Why there is none.
-			Result Problem(const Result &ended) const {
-				return Result::Error(!failed.empty() ? "no language model answered: " + failed
-				                                     : "bb-llm failed: " + (other.empty() ? ended.message : other));
-			}
-		};
-
 		std::string MakeRequest(Agent &agent, const LlmConfig &config, const Route &route, const std::string &text) {
 			const CommandConfig settings = ReadCommandConfig(agent);
 			std::string request = "text\t" + Field(text) + "\n";
@@ -191,7 +107,7 @@ namespace bb {
 				add("private", "show", "DISPLAY", displays);
 			if (const auto speakers = Devices<SpeakerNode>(agent); speakers.size() > 1)
 				add("private", "play", "SPEAKER", speakers);
-			return request + Backends(config, route);
+			return request + BackendLines(config.backends, route, config.limits);
 		}
 
 		// Commands that wait for `yes`.
@@ -252,7 +168,8 @@ namespace bb {
 			    : agent_(agent), held_(held), config_(std::move(config)), source_(source), network_(network) {}
 
 			void Ask(const Route &route, const std::string &text) {
-				helper_ = StartHelper(config_, route, MakeRequest(agent_, config_, route, text));
+				text_ = text;
+				helper_ = StartHelper(config_.backends, route, MakeRequest(agent_, config_, route, text));
 			}
 			void Use(std::vector<std::string> lines) {
 				reply_.kind = "commands";
@@ -266,7 +183,7 @@ namespace bb {
 						return std::nullopt;
 					helper_.reset();
 					if (!ended->ok)
-						return reply_.Problem(*ended);
+						return reply_.Problem(*ended, "language model");
 					if (!reply_.failed.empty())
 						print(reply_.failed + "; used " + reply_.used);
 				}
@@ -279,6 +196,10 @@ namespace bb {
 
 		  private:
 			std::optional<Result> Decide(const Print &print) {
+				if (reply_.kind == "question" && source_ == Source::VOICE) { // nobody says "ask" first
+					series_ = std::make_unique<Series>(agent_, std::vector<std::string>{"ask " + text_}, network_);
+					return std::nullopt;
+				}
 				if (reply_.kind == "question")
 					return Result::Error("that is a question, not a command; 'ask' answers those");
 				if (reply_.kind != "commands")
@@ -310,6 +231,7 @@ namespace bb {
 			const LlmConfig config_;
 			const Source source_;
 			const bool network_;
+			std::string text_;
 			std::unique_ptr<Job> helper_;
 			std::unique_ptr<Series> series_;
 			Reply reply_;
@@ -325,7 +247,7 @@ namespace bb {
 				if (!ended)
 					return std::nullopt;
 				if (!ended->ok)
-					return reply_.Problem(*ended);
+					return reply_.Problem(*ended, "language model");
 				if (!reply_.failed.empty())
 					print(reply_.failed);
 				std::string text;
@@ -511,7 +433,8 @@ namespace bb {
 				    !ReadChoices().count("question") && config.complexity.Score(text) >= config.complexity.points;
 				const Route route = Pick(config, model, complex ? "complex" : "question");
 				return std::make_unique<AskJob>(
-				    agent, StartHelper(config, route, "text\t" + Field(text) + "\n" + Backends(config, route)));
+				    agent, StartHelper(config.backends, route,
+				                       "text\t" + Field(text) + "\n" + BackendLines(config.backends, route, config.limits)));
 			}
 
 			Outcome Do(Agent &agent, const Call &call) {

@@ -14,6 +14,9 @@ namespace bb {
 	// Whether an http:// address is on this machine, so that a key sent there stays on it.
 	bool StaysLocal(const std::string &url);
 
+	// A number, always with a point, whatever the system's language. Throws std::runtime_error for any other text.
+	double ReadNumber(const std::string &value, double least, double most);
+
 	// Calls `open` with the text of each [section] line, and what it returns with each setting that follows. The path is
 	// as for Agent::Path. Throws std::runtime_error, with the file and line of a mistake.
 	void ReadConfigFile(const Agent &agent, const std::string &file,

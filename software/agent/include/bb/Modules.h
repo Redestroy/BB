@@ -12,7 +12,8 @@ namespace bb {
 	std::unique_ptr<Module> MakeDeviceModule();    // devices/DeviceModule.cpp: tree, scan
 	std::unique_ptr<Module> MakeAudioModule();     // audio/AudioModule.cpp: hear
 	std::unique_ptr<Module> MakeFaceModule();      // agent/face/FaceModule.cpp: emote
-	std::unique_ptr<Module> MakeLlmModule();       // agent/llm/LlmModule.cpp: do, yes
+	std::unique_ptr<Module> MakeLlmModule();       // agent/llm/LlmModule.cpp: do, yes, ask, llm ...
+	std::unique_ptr<Module> MakeVoiceModule();     // voice/VoiceModule.cpp: listen
 
 	// Every module, in the order they are set up, started and ticked.
 	std::vector<std::unique_ptr<Module>> MakeModules();

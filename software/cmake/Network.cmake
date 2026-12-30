@@ -62,6 +62,8 @@ unset(CMAKE_WARN_DEPRECATED)
 
 add_library(bb_httplib INTERFACE)
 target_include_directories(bb_httplib SYSTEM INTERFACE "${network_dir}/include")
+# Else it asks before it sends more than 1 KB, and waits a second when a server does not know that question.
+target_compile_definitions(bb_httplib INTERFACE CPPHTTPLIB_EXPECT_100_THRESHOLD=0)
 target_compile_definitions(bb_httplib INTERFACE CPPHTTPLIB_MBEDTLS_SUPPORT)
 target_link_libraries(bb_httplib INTERFACE mbedtls mbedx509 mbedcrypto Threads::Threads)
 

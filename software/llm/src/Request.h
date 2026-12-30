@@ -10,6 +10,9 @@
 //   backend <name> <openai|claude> <url> <model> <effort> <timeout in s> <private|cloud> <key file> <price in> <price out>
 //                                                                      asked in this order until one answers
 //   limits <dollars a day> <dollars a month> <requests a minute>       for each backend that has a price
+//   sound <samples a second> <samples>                                 speech to turn into text, in place of `text`. The
+//                                                                      last line; the samples follow, with 16 bits each.
+//                                                                      <price in> is then dollars for an hour of sound
 //
 // The answer:
 //
@@ -18,6 +21,8 @@
 //   kind commands|question|unclear
 //   run <command line>                    for `commands`, one line each, in order
 //   answer <line>                         for a question, instead of `kind`
+//   heard <text>                          for sound: what was said, or nothing
+#include <cstdint>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -50,6 +55,8 @@ namespace bb::llm {
 		std::vector<Names> names;
 		std::vector<BackendInfo> backends;
 		Limits limits;
+		int rate = 0; // samples a second of `sound`, or 0 when there is a text
+		std::vector<std::int16_t> sound;
 	};
 
 	// Throws std::runtime_error for a line that it does not know.

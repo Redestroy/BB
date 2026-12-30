@@ -22,6 +22,7 @@ namespace bb::display {
 			PAGE_UP,
 			PAGE_DOWN,
 			ESCAPE,
+			LISTEN, // F1
 			CANCEL, // Ctrl-C
 			QUIT,   // Ctrl-Q
 		};

@@ -75,6 +75,7 @@ mkdir -p ~/.config/bb/llm && cd ~/.config/bb/llm
 Without its key file, a backend is passed over. To use one by default, name it in a `[route ...]` section.
 
 - **Limits:** $0.25 a day, $10 a month and 10 requests a minute, for each paid backend. Before a request BB adds the most it can cost to what was used. If that goes over a limit, BB does not send it and goes to the next backend.
+- **Speech:** what OpenRouter gets from [`listen`](../voice/README.md) counts toward its limits too.
 - **Usage:** `bb run llm usage` shows today and this month. BB logs the time, backend, model, tokens and cost of each request in `~/.local/state/bb`, one file for each month, but never the text.
 - **Estimates:** BB counts with the prices in `llm.conf`. The provider's page has the exact costs, and its limit is the second stop. If the log cannot be written, BB sends nothing to a paid backend.
 

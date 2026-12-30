@@ -11,6 +11,7 @@ namespace bb {
 		modules.push_back(MakeBehaviourModule());
 		modules.push_back(MakeFaceModule());
 		modules.push_back(MakeLlmModule());
+		modules.push_back(MakeVoiceModule());
 		return modules;
 	}
 } // namespace bb

@@ -7,6 +7,8 @@ microphone node  --V_AUD views-->  AudioStore  the last 30 s of sound
 (or a file)                        Speech      world fields audio.*
 ```
 
+[`listen`](../voice/README.md) turns the recent sound into commands.
+
 There is no driver for a real microphone yet. The **virtual microphone** hears a file instead, so everything behind it can be tried:
 
 ```sh
@@ -36,6 +38,8 @@ C_1: C_? ?_1/
 C_2: C_N/
 A_1: A_RUN "show 'I hear you'"/
 ```
+
+[`audio.cue`](../voice/README.md#from-a-cue-to-a-command) says that BB should listen.
 
 ## Settings
 

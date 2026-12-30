@@ -49,6 +49,7 @@ namespace bb::display {
 			std::string text;
 			bool dim = false;
 		};
+		Action Start(const std::string &line);
 		void DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const;
 		void Print(const std::string &text);
 		void DrawView(Image &image, const Rect &area, View view, double now) const;

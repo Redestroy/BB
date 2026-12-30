@@ -12,10 +12,11 @@ namespace bb::display {
 	std::vector<Key> KeyDecoder::Feed(std::string_view bytes) {
 		using Kind = Key::Kind;
 		static const std::map<std::string, Kind> sequences = {
-		    {"[A", Kind::UP},   {"[B", Kind::DOWN},    {"[C", Kind::RIGHT},    {"[D", Kind::LEFT},       {"OA", Kind::UP},
-		    {"OB", Kind::DOWN}, {"OC", Kind::RIGHT},   {"OD", Kind::LEFT},     {"[H", Kind::HOME},       {"[F", Kind::END},
-		    {"OH", Kind::HOME}, {"OF", Kind::END},     {"[1~", Kind::HOME},    {"[7~", Kind::HOME},      {"[4~", Kind::END},
-		    {"[8~", Kind::END}, {"[3~", Kind::DELETE}, {"[5~", Kind::PAGE_UP}, {"[6~", Kind::PAGE_DOWN},
+		    {"[A", Kind::UP},     {"[B", Kind::DOWN},     {"[C", Kind::RIGHT},    {"[D", Kind::LEFT},       {"OA", Kind::UP},
+		    {"OB", Kind::DOWN},   {"OC", Kind::RIGHT},    {"OD", Kind::LEFT},     {"[H", Kind::HOME},       {"[F", Kind::END},
+		    {"OH", Kind::HOME},   {"OF", Kind::END},      {"[1~", Kind::HOME},    {"[7~", Kind::HOME},      {"[4~", Kind::END},
+		    {"[8~", Kind::END},   {"[3~", Kind::DELETE},  {"[5~", Kind::PAGE_UP}, {"[6~", Kind::PAGE_DOWN}, {"[[A", Kind::LISTEN},
+		    {"OP", Kind::LISTEN}, {"[11~", Kind::LISTEN},
 		};
 		waiting_ += bytes;
 		std::vector<Key> keys;

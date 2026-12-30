@@ -1,5 +1,5 @@
 #pragma once
-// Turns text into BB commands, or answers a question, with the first backend that gives a usable answer.
+// Turns text into BB commands, answers a question, or turns speech into text, with the first backend that gives a usable answer.
 #include <iosfwd>
 
 #include "Backend.h"

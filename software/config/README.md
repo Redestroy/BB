@@ -13,6 +13,8 @@ The agent reads these files when it runs. It finds this folder through `--config
 | [`face.txt`](face.txt) | The pictures, animations and expressions of BB's face |
 | [`llm.conf`](llm.conf) | The language models for [`do` and `ask`](../llm/README.md), and what they may do |
 | `llm.local.conf` | Your own settings over those in `llm.conf`. Git ignores it |
+| [`voice.conf`](voice.conf) | How BB [listens](../voice/README.md), and the services that turn speech into text |
+| `voice.local.conf` | Your own settings over those in `voice.conf`. Git ignores it |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
 | [`behaviours/`](behaviours/) | Behaviour libraries, loaded at the start ([behaviours](../agent/tasks/README.md#behaviours)) |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |
@@ -93,4 +95,26 @@ url = http://192.0.2.10:11434/v1
 
 `[complex]` says when a question is complex: from `points` points. It gets one for more than `longer` characters, two for more than `much_longer`, and one each for `sentences` or more sentences, for one of the `words`, and for code or a list. A phrase from `always` is enough by itself.
 
-`[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do`, `ask`, `yes`, `llm use` or `llm usage`.
+`[commands]` says what a model may choose: the commands in `run` start at once, those in `ask` wait for your `yes`. It cannot use a command that is in neither, and never `do`, `ask`, `yes`, `listen`, `llm use` or `llm usage`.
+
+## voice.conf
+
+How BB [listens](../voice/README.md). A setting in `voice.local.conf` replaces the same one in `voice.conf`. Both are read again for every `listen`, except for `loud`.
+
+A `[service NAME]` turns speech into text. `url`, `model`, `timeout`, `private` and `key_file` mean the same as for a backend in `llm.conf`.
+
+| Setting | Meaning |
+| --- | --- |
+| `price` | Dollars for an hour of sound, such as `0.042`. Needed unless `private = yes` |
+
+The limits are those in `llm.conf`. A service with the same name as a backend there, such as `openrouter`, shares them with it.
+
+| Setting in `[listen]` | Meaning |
+| --- | --- |
+| `use` | The services, with commas between them. BB tries them in this order until one answers |
+| `wait` | Seconds until BB gives up when nobody speaks |
+| `longest` | The most seconds of speech that BB takes. With `before`, it has to fit in what [`audio.conf`](../audio/README.md#settings) keeps |
+| `before` | Seconds of sound before the speech that are sent too, so that the first word is whole |
+| `loud` | `yes`: any speech is a cue. It goes only to services with `private = yes`. Needs a restart |
+
+How long a silence ends the speech is `silence` in `audio.conf`.

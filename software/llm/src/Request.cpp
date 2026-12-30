@@ -7,6 +7,8 @@
 
 namespace bb::llm {
 	namespace {
+		constexpr long kMaxSamples = 6'000'000; // a minute at 96000 a second, and some more
+
 		// Always with a point, whatever the system's language.
 		double Number(const std::string &text) {
 			std::istringstream words(text);
@@ -45,11 +47,21 @@ namespace bb::llm {
 				request.backends.push_back(backend);
 			} else if (kind == "limits" && fields.size() == 4)
 				request.limits = {Number(fields[1]), Number(fields[2]), std::stoi(fields[3])};
-			else
+			else if (kind == "sound" && fields.size() == 3) {
+				request.rate = std::stoi(fields[1]);
+				const long count = std::stol(fields[2]);
+				if (request.rate < 1 || count < 1 || count > kMaxSamples)
+					throw std::runtime_error("cannot use this much sound");
+				request.sound.resize(static_cast<std::size_t>(count));
+				const std::streamsize bytes = count * static_cast<std::streamsize>(sizeof(std::int16_t));
+				if (!in.read(reinterpret_cast<char *>(request.sound.data()), bytes))
+					throw std::runtime_error("some of the sound is missing");
+				break;
+			} else
 				throw std::runtime_error("cannot read the line '" + kind + "'");
 		}
-		if (request.text.empty() || request.backends.empty())
-			throw std::runtime_error("a request needs a text and a backend");
+		if ((request.text.empty() && request.sound.empty()) || request.backends.empty())
+			throw std::runtime_error("a request needs a text or sound, and a backend");
 		return request;
 	}
 } // namespace bb::llm

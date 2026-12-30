@@ -13,18 +13,6 @@
 
 namespace bb {
 	namespace {
-		// "a, b c" as {"a", "b c"}.
-		std::vector<std::string> List(const std::string &value) {
-			std::vector<std::string> items;
-			std::istringstream text(value);
-			for (std::string item; std::getline(text, item, ',');) {
-				const std::size_t start = item.find_first_not_of(" \t");
-				if (start != std::string::npos)
-					items.push_back(item.substr(start, item.find_last_not_of(" \t") - start + 1));
-			}
-			return items;
-		}
-
 		// Always with a point, whatever the system's language.
 		std::vector<double> Numbers(const std::string &value, std::size_t count) {
 			std::istringstream words(value);
@@ -54,7 +42,7 @@ namespace bb {
 
 		void SetComplexity(Complexity &complexity, const std::string &key, const std::string &value) {
 			if (key == "words" || key == "always") {
-				(key == "words" ? complexity.words : complexity.always) = List(value);
+				(key == "words" ? complexity.words : complexity.always) = ReadList(value);
 				return;
 			}
 			int *const number = key == "points"        ? &complexity.points
@@ -69,52 +57,16 @@ namespace bb {
 			*number = std::stoi(value);
 		}
 
-		void SetBackend(LlmBackend &backend, const std::string &key, const std::string &value) {
-			if (key == "url") {
-				if (value.compare(0, 7, "http://") != 0 && value.compare(0, 8, "https://") != 0)
-					throw std::runtime_error("a url starts with http:// or https://");
-				if (value.find('@') != std::string::npos)
-					throw std::runtime_error("no user, password or @ in a url");
-				backend.url = value;
-			} else if (key == "type") {
-				if (value != "openai" && value != "claude")
-					throw std::runtime_error("type is openai or claude");
-				backend.claude = value == "claude";
-			} else if (key == "key_file") {
-				// Not relative to the config folder: that is in a public repository.
-				backend.key_file = HomePath(value);
-				if (backend.key_file.empty() || backend.key_file[0] != '/')
-					throw std::runtime_error("key_file starts with / or ~/");
-			} else if (key == "price") {
-				const std::vector<double> prices = Numbers(value, 2);
-				backend.price = llm::Price{prices[0], prices[1]};
-			} else if (key == "model")
-				backend.model = value;
-			else if (key == "effort")
-				backend.effort = value;
-			else if (key == "timeout") {
-				if (value.empty() || value.size() > 3 || value.find_first_not_of("0123456789") != std::string::npos ||
-				    std::stoi(value) == 0)
-					throw std::runtime_error("timeout is a whole number of seconds from 1 to 999");
-				backend.timeout = std::stoi(value);
-			} else if (key == "private") {
-				if (value != "yes" && value != "no")
-					throw std::runtime_error("private is yes or no");
-				backend.is_private = value == "yes";
-			} else
-				throw std::runtime_error("unknown setting '" + key + "'");
-		}
-
 		// The commands of one level. A setting in the second file replaces the one before.
 		void SetLevel(Agent &agent, LlmConfig &config, LlmConfig::Level level, const std::string &value) {
 			for (auto it = config.commands.begin(); it != config.commands.end();)
 				it = it->second == level ? config.commands.erase(it) : std::next(it);
-			for (const std::string &name : List(value)) {
+			for (const std::string &name : ReadList(value)) {
 				const auto command = agent.Commands().All().find(name);
 				if (command == agent.Commands().All().end())
 					throw std::runtime_error("there is no command '" + name + "'");
 				// `do` inside `do` could go on for ever, and `yes` would be the model's own permission.
-				if (command->second.free_text || name == "yes" || name.compare(0, 4, "llm ") == 0)
+				if (command->second.free_text || name == "yes" || name == "listen" || name.compare(0, 4, "llm ") == 0)
 					throw std::runtime_error("a model can never use '" + name + "'");
 				config.commands[name] = level;
 			}
@@ -133,7 +85,7 @@ namespace bb {
 					return [&route = config.routes[name]](const std::string &key, const std::string &value) {
 						if (key != "use")
 							throw std::runtime_error("unknown setting '" + key + "'");
-						route = List(value);
+						route = ReadList(value);
 					};
 				if (kind == "complex" && name.empty())
 					return [&complexity = config.complexity](const std::string &key, const std::string &value) {
@@ -152,6 +104,63 @@ namespace bb {
 			});
 		}
 	} // namespace
+
+	std::vector<std::string> ReadList(const std::string &value) {
+		std::vector<std::string> items;
+		std::istringstream text(value);
+		for (std::string item; std::getline(text, item, ',');) {
+			const std::size_t start = item.find_first_not_of(" \t");
+			if (start != std::string::npos)
+				items.push_back(item.substr(start, item.find_last_not_of(" \t") - start + 1));
+		}
+		return items;
+	}
+
+	void SetBackend(LlmBackend &backend, const std::string &key, const std::string &value) {
+		if (key == "url") {
+			if (value.compare(0, 7, "http://") != 0 && value.compare(0, 8, "https://") != 0)
+				throw std::runtime_error("a url starts with http:// or https://");
+			if (value.find('@') != std::string::npos)
+				throw std::runtime_error("no user, password or @ in a url");
+			backend.url = value;
+		} else if (key == "type") {
+			if (value != "openai" && value != "claude")
+				throw std::runtime_error("type is openai or claude");
+			backend.claude = value == "claude";
+		} else if (key == "key_file") {
+			// Not relative to the config folder: that is in a public repository.
+			backend.key_file = HomePath(value);
+			if (backend.key_file.empty() || backend.key_file[0] != '/')
+				throw std::runtime_error("key_file starts with / or ~/");
+		} else if (key == "price") {
+			const std::vector<double> prices = Numbers(value, 2);
+			backend.price = llm::Price{prices[0], prices[1]};
+		} else if (key == "model")
+			backend.model = value;
+		else if (key == "effort")
+			backend.effort = value;
+		else if (key == "timeout") {
+			if (value.empty() || value.size() > 3 || value.find_first_not_of("0123456789") != std::string::npos ||
+			    std::stoi(value) == 0)
+				throw std::runtime_error("timeout is a whole number of seconds from 1 to 999");
+			backend.timeout = std::stoi(value);
+		} else if (key == "private") {
+			if (value != "yes" && value != "no")
+				throw std::runtime_error("private is yes or no");
+			backend.is_private = value == "yes";
+		} else
+			throw std::runtime_error("unknown setting '" + key + "'");
+	}
+
+	void CheckBackend(const LlmBackend &backend, const std::string &where) {
+		if (backend.url.empty() || backend.model.empty())
+			throw std::runtime_error(where + " needs a url and a model");
+		// Without one, the limits could not hold.
+		if (!backend.is_private && !backend.price)
+			throw std::runtime_error(where + " needs a price, also when it is free");
+		if (!backend.key_file.empty() && backend.url.compare(0, 7, "http://") == 0 && !StaysLocal(backend.url))
+			throw std::runtime_error(where + " would send its key unencrypted; use https://");
+	}
 
 	int Complexity::Score(const std::string &text) const {
 		const int size = static_cast<int>(text.size());
@@ -193,14 +202,7 @@ namespace bb {
 		if (std::filesystem::exists(agent.Path(local)))
 			ReadInto(agent, config, local);
 		for (const auto &[name, backend] : config.backends) {
-			const std::string where = "[backend " + name + "] in llm.conf ";
-			if (backend.url.empty() || backend.model.empty())
-				throw std::runtime_error(where + "needs a url and a model");
-			// Without one, the limits could not hold.
-			if (!backend.is_private && !backend.price)
-				throw std::runtime_error(where + "needs a price; 0 0 is for free");
-			if (!backend.key_file.empty() && backend.url.compare(0, 7, "http://") == 0 && !StaysLocal(backend.url))
-				throw std::runtime_error(where + "would send its key unencrypted; use https://");
+			CheckBackend(backend, "[backend " + name + "] in llm.conf");
 		}
 		if (config.routes["command"].empty())
 			throw std::runtime_error("[route command] in llm.conf names no backend");
