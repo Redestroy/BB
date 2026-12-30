@@ -8,6 +8,7 @@
 //   task_output   the BB commands in tasks (agent/src/TaskCommands.cpp)
 //   activity      the command runner (agent/src/CommandRunner.cpp)
 //   metrics, face the face module (agent/face)
+//   looks         the camera module (software/camera)
 //   the rest      the agent itself
 // Displays read it with Client::GetStatus, or the command `status raw`.
 #include <optional>
@@ -79,6 +80,8 @@ namespace bb {
 		ActivityStatus activity;
 		MetricsStatus metrics;
 		std::string face; // the expression that `emote` asked for, or empty: the one that matches the rest
+		// Goes up with every `look`. A display then asks for the picture with `look raw` (Picture.h).
+		int looks = 0;
 	};
 
 	const char *Name(AgentState state);

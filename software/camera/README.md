@@ -18,6 +18,21 @@ bb run camera
 
 A folder is shown at 5 pictures a second, and Ctrl-C stops it. Use pictures of about the size that a camera gives: one of 12 megapixels takes BB noticeably longer to read.
 
+## Look and photo
+
+```sh
+bb run look            # the newest picture, on BB's display in place of the face
+bb run photo           # saves it as photos/2026-12-30_21-15-00.jpg
+bb run photo desk      # as photos/desk.jpg; snap does the same as photo
+```
+
+- **`look`** shows one picture, with the time when it was taken, until `emote`, `exit` or Esc. Use it again for a newer one.
+- **`photo`** never replaces a file. It saves nothing when less than 500 MB would stay free on the SD card.
+- **The photos folder** is `~/bb-photos`, or `$BB_PHOTOS`. Only BB's user can open it. In commands, its paths start with `photos/`, as in `see photos/desk.jpg`. A path from `/` saves a photo elsewhere.
+- **An old picture** is used too, for example after `see` has ended. The result then says how old it is.
+- **Another camera:** `look --on NAME`, and the same for `photo`.
+- **Tasks** can use all three commands, and `do` can use `look` and `photo`.
+
 ## Several cameras
 
 - **The main camera** is the one that commands and fields mean when they name none. With `main = auto` it is the camera that `see` used last, or else the first one.
@@ -53,16 +68,17 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | Setting | Meaning |
 | --- | --- |
 | `[camera]` `main` | `auto`, or the name of the main camera in the `tree` |
-| `[store]` `seconds`, `megabytes` | How much BB remembers of each camera. It stays in memory and is never written to the SD card |
+| `[store]` `seconds`, `megabytes` | How much BB remembers of each camera. It stays in memory; only `photo` writes to the SD card |
 | `[motion]` `difference` | By how many percent of full brightness a point has to change |
 | `area` | How many percent of the picture have to change |
 | `still` | Seconds without a change that end a motion |
 | `[virtual]` `rate` | Pictures a second from a folder |
+| `[photo]` `keep_free` | Megabytes that stay free on the disk with the photos |
 
 ## In code
 
 - **Recent pictures:** `RecentPictures(agent.Head()).Newest(camera)` in [`Camera.h`](include/bb/Camera.h) gives the newest picture, and `At(camera, time)` the one at a time. A picture that you hold stays, also when the store has dropped it.
-- **Another algorithm** is one more view processor that subscribes to `V_IMG`. A module adds it with `HeadNode::AddProcessor`. [`Jpeg.h`](Jpeg.h) unpacks a picture.
+- **Another algorithm** is one more view processor that subscribes to `V_IMG`. A module adds it with `HeadNode::AddProcessor`. [`Jpeg.h`](include/bb/Jpeg.h) unpacks a picture.
 - **Another camera** is a class derived from `CameraNode`. Nothing behind it changes.
 - **Another way to store pictures**, such as in the memory of the graphics processor for CUDA, is one more `PictureFormat`.
 

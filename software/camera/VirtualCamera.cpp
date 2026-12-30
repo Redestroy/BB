@@ -6,7 +6,7 @@
 #include <fstream>
 #include <stdexcept>
 
-#include "Jpeg.h"
+#include "bb/Jpeg.h"
 
 namespace bb {
 	namespace {

@@ -4,6 +4,8 @@ command	behaviour load		reads the behaviour libraries again, after a .mrsb file 
 command	emote	[FACE]	shows a face; without FACE, the one that matches BB's state
 command	exec	[NAME] [ARGUMENT ...]	runs a program from commands.conf; without NAME, lists them
 command	help	[COMMAND]	lists the commands
+command	look	[--on CAMERA]	shows the newest picture of a camera on BB's display
+command	photo	[--on CAMERA] [FILE]	saves the newest picture of a camera in the photos folder
 command	play	[--on SPEAKER] FILE	plays an audio file
 command	scan		looks for connected devices and updates the device tree
 command	show	[--on DISPLAY] [TEXT]	shows text on a display, '\n' starts a new line; without TEXT, clears it

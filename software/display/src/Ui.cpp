@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
 
+#include "bb/Jpeg.h"
 #include "bb/Text.h"
 
 namespace bb::display {
@@ -132,6 +134,23 @@ namespace bb::display {
 		}
 	}
 
+	void Ui::ShowPicture(const ShownPicture &picture, double now) {
+		const Rect area = PictureArea(settings_.display.frame);
+		picture_ = {};
+		caption_ = CleanLine(picture.caption);
+		try {
+			const ColorImage from = ReadColor(picture.jpeg, area.width, area.height);
+			picture_ = Image(from.width, from.height);
+			std::copy(from.pixels.begin(), from.pixels.end(), picture_.Row(0));
+		} catch (const std::exception &e) {
+			caption_ += std::string("  ") + e.what();
+		}
+		view_ = View::PICTURE;
+		view_from_ = now;
+		++revision_;
+		face_drawn_.clear(); // draw it, also in place of another picture
+	}
+
 	void Ui::Output(const std::string &line, bool last, double now) {
 		++revision_;
 		if (command_line_) {
@@ -184,17 +203,24 @@ namespace bb::display {
 
 		std::vector<const void *> shown;
 		const bool visible = !command_line_ && ShownView(now) == View::FACE;
+		const bool looking = !command_line_ && ShownView(now) == View::PICTURE;
 		if (visible) {
 			face_.Wear(connected_ ? mood_.Expressions(now) : std::vector<std::string>{"idle", "asleep"}, now);
 			shown = face_.Shown(now);
 		}
-		shown.push_back(visible ? this : nullptr); // so that no face differs from nothing drawn yet
+		// So that no face differs from nothing drawn yet, and a picture from both.
+		shown.push_back(visible ? static_cast<const void *>(this) : looking ? &picture_ : nullptr);
 		if (shown == face_drawn_)
 			return;
 		Image &picture = display.Layer(0);
 		picture.Fill(kClear);
 		if (visible)
 			face_.Draw(picture, PictureArea(picture.GetSize()), now);
+		else if (looking) {
+			const Rect area = PictureArea(picture.GetSize());
+			picture.Draw({area.x + (area.width - picture_.Width()) / 2, area.y + (area.height - picture_.Height()) / 2},
+			             picture_);
+		}
 		face_drawn_ = std::move(shown);
 	}
 
@@ -308,6 +334,10 @@ namespace bb::display {
 
 	void Ui::DrawView(Image &image, const Rect &area, View view, double now) const {
 		const Font &font = Font::Small();
+		if (view == View::PICTURE) { // which is on the layer below
+			DrawLabel(image, {area.x, area.y}, Shorten(caption_, area.width / font.Width()), font, settings_.text);
+			return;
+		}
 		const std::vector<Line> lines = view == View::TREE ? TreeLines() : TaskLines();
 		const int columns = area.width / font.Width(), top = area.y + font.Height() + kMargin;
 		const auto rows = static_cast<std::size_t>(std::max(1, (area.y + area.height - top) / font.Height()));

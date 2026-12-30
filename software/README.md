@@ -28,7 +28,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/`, `face/` and `llm/` hold modules |
 | [`devices/`](devices/) | The module for the port scan and the MRS device tree |
 | [`audio/`](audio/README.md) | The module for sound: microphones, the recent sound, and telling when someone speaks |
-| [`camera/`](camera/README.md) | The module for pictures: cameras, the recent pictures, light and motion |
+| [`camera/`](camera/README.md) | The module for pictures: cameras, the recent pictures, photos, light and motion |
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
@@ -66,6 +66,8 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
 | [`Audio.h`](audio/include/bb/Audio.h) | Sound as MRS views, the microphone node, and the recent sound |
 | [`Camera.h`](camera/include/bb/Camera.h) | Pictures as MRS views, the camera node, and the recent pictures |
+| [`Jpeg.h`](camera/include/bb/Jpeg.h) | Reading JPEG pictures; the display uses it too |
+| [`Picture.h`](client/include/bb/Picture.h) | How a picture goes from the agent to a display |
 | [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
 | [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
@@ -133,7 +135,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
 | Sound: `hear`, `microphone` | `audio/`, `tests/test_audio.cpp`; settings in [`config/audio.conf`](audio/README.md#settings) | The world fields `audio.*` |
-| Pictures: `see`, `camera` | `camera/`, `tests/test_camera.cpp`; settings in [`config/camera.conf`](camera/README.md#settings) | The world fields `camera.*` |
+| Pictures: `see`, `camera`, `look`, `photo` | `camera/`, `tests/test_camera.cpp`; settings in [`config/camera.conf`](camera/README.md#settings) | The world fields `camera.*`, `Status::looks`, the photos folder |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
@@ -146,5 +148,5 @@ Notes for these parts:
 
 - **Task selection:** the MRS robot controller runs its list in the order it was given. To choose with another algorithm, keep the waiting tasks in the task module and hand the controller one at a time. `Status::task.selection` names the algorithm.
 - **Display:** `Status` holds data, not layout, so a text display and a graphical one can use the same record.
-- **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed; one that starts with `assets/`, at the [assets folder](network/README.md#send-files). Use `Agent::Path`.
+- **Paths:** a relative path in a command starts at the config folder, not where `bb run` was typed; one that starts with `assets/`, at the [assets folder](network/README.md#send-files), and one that starts with `photos/`, at the [photos folder](camera/README.md#look-and-photo). Use `Agent::Path`.
 - **Same user:** the agent and `bb run` must run as the same user, or as root with `BB_SOCKET` set to the agent's socket.

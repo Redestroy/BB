@@ -20,4 +20,12 @@ namespace bb {
 	// Unpacks a picture, shrunk by up to 8 in each direction as long as it stays at least `least_width` wide. Shrinking while
 	// unpacking saves most of the work. Throws std::runtime_error.
 	GreyImage ReadGrey(const std::string &jpeg, int least_width);
+
+	// The colour of each pixel as 0xFFRRGGBB, row by row.
+	struct ColorImage {
+		int width = 0, height = 0;
+		std::vector<std::uint32_t> pixels;
+	};
+	// Unpacks a picture, as large as fits into the size. Throws std::runtime_error.
+	ColorImage ReadColor(const std::string &jpeg, int most_width, int most_height);
 } // namespace bb

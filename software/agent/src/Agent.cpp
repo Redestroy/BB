@@ -6,6 +6,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 #include "bb/Config.h"
 #include "bb/Process.h"
@@ -24,8 +25,8 @@ namespace bb {
 	} // namespace
 
 	Agent::Agent(std::string config_dir, std::vector<std::unique_ptr<Module>> modules)
-	    : config_dir_(std::move(config_dir)), assets_dir_(DefaultAssetsFolder()), modules_(std::move(modules)),
-	      runner_(commands_, status_), task_commands_(commands_, runner_, head_, status_) {
+	    : config_dir_(std::move(config_dir)), assets_dir_(DefaultAssetsFolder()), photos_dir_(DefaultPhotosFolder()),
+	      modules_(std::move(modules)), runner_(commands_, status_), task_commands_(commands_, runner_, head_, status_) {
 		status_.version = BB_VERSION;
 		head_.SetRebuiltCallback([this] {
 			for (auto &module : modules_)
@@ -46,14 +47,18 @@ namespace bb {
 	}
 
 	std::string Agent::Path(const std::string &path, bool network) const {
-		const std::string assets = "assets/";
-		const std::string full = !path.empty() && path[0] == '/'               ? path
-		                         : path.compare(0, assets.size(), assets) == 0 ? assets_dir_ + "/" + path.substr(assets.size())
-		                                                                       : config_dir_ + "/" + path;
-		if (!network || IsIn(full, config_dir_) || IsIn(full, assets_dir_))
+		std::string full = path;
+		if (path.empty() || path[0] != '/') {
+			full = config_dir_ + "/" + path;
+			for (const auto &[name, folder] :
+			     {std::pair<std::string, std::string>{"assets/", assets_dir_}, {"photos/", photos_dir_}})
+				if (path.compare(0, name.size(), name) == 0)
+					full = folder + "/" + path.substr(name.size());
+		}
+		if (!network || IsIn(full, config_dir_) || IsIn(full, assets_dir_) || IsIn(full, photos_dir_))
 			return full;
 		// The message is the same whether the file exists or not.
-		throw std::runtime_error("a command from the network can use only files in BB's config or assets folder");
+		throw std::runtime_error("a command from the network can use only files in BB's config, assets or photos folder");
 	}
 
 	bool Agent::IsAsset(const std::string &full_path) const {

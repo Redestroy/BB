@@ -5,6 +5,19 @@
 #include <unistd.h>
 
 namespace bb {
+	namespace {
+		std::string HomeFolder(const char *variable, const std::string &name) {
+			if (const char *folder = std::getenv(variable); folder && *folder)
+				return folder;
+			const char *home = std::getenv("HOME");
+			if (!home || !*home) {
+				const passwd *user = getpwuid(getuid());
+				home = user ? user->pw_dir : "";
+			}
+			return std::string(home) + "/" + name;
+		}
+	} // namespace
+
 	std::string DefaultConfigFolder() {
 		if (const char *folder = std::getenv("BB_CONFIG"); folder && *folder)
 			return folder;
@@ -16,13 +29,10 @@ namespace bb {
 	}
 
 	std::string DefaultAssetsFolder() {
-		if (const char *folder = std::getenv("BB_ASSETS"); folder && *folder)
-			return folder;
-		const char *home = std::getenv("HOME");
-		if (!home || !*home) {
-			const passwd *user = getpwuid(getuid());
-			home = user ? user->pw_dir : "";
-		}
-		return std::string(home) + "/bb-assets";
+		return HomeFolder("BB_ASSETS", "bb-assets");
+	}
+
+	std::string DefaultPhotosFolder() {
+		return HomeFolder("BB_PHOTOS", "bb-photos");
 	}
 } // namespace bb
