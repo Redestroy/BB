@@ -6,7 +6,7 @@ The BB agent: a background process that takes commands and runs them. It is writ
 
 ## Build and run
 
-You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build. The command `api` and its tests also need `curl` 7.55 or newer, the package `curl` on Ubuntu. The command `play` needs the packages `alsa-utils` for wav files and `mpg123` for mp3 files.
+You need GCC 11 or newer, CMake 3.20 or newer and an internet connection for the first build. The command `api` and its tests also need `curl` 7.55 or newer, the package `curl` on Ubuntu. A microphone needs the package `alsa-utils`, and so does the command `play` for wav files; for mp3 files it needs `mpg123`.
 
 ```sh
 software/tools/build.sh          # builds into software/build and runs the tests
@@ -129,7 +129,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Device tree: `tree`, `scan` | `devices/`, `tests/test_devices.cpp` | `Status::devices`, the tree through `HeadNode::Rebuild` |
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
-| Sound: `hear` | `audio/`, `tests/test_audio.cpp`; settings in [`config/audio.conf`](audio/README.md#settings) | The world fields `audio.*` |
+| Sound: `hear`, `microphone` | `audio/`, `tests/test_audio.cpp`; settings in [`config/audio.conf`](audio/README.md#settings) | The world fields `audio.*` |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |

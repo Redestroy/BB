@@ -8,7 +8,7 @@ heard: Look serious.  (1.6 s, pc)
 > emote serious
 ```
 
-**F1 on BB's keyboard** does the same as `listen`. There is no driver for a real microphone yet, so for now a file speaks. Run this in another terminal right after `listen`:
+**F1 on BB's keyboard** does the same as `listen`. The [microphone](../audio/README.md#microphones) has to be connected. To try it without one, let a file speak: run this in another terminal right after `listen`:
 
 ```sh
 bb run hear assets/voice/look-serious.wav
