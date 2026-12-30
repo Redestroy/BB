@@ -91,7 +91,7 @@ A picture goes only to a backend with `private = yes`, unless you name another o
 
 `bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. [`Usage.h`](src/Usage.h) is the log and the limits. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
-[`trial/`](trial/) has 89 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 67 of the 72 English ones right, in 0.6 seconds each, and 14 of the 17 Latvian ones.
+[`trial/`](trial/) has 94 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 72 of the 77 English ones right, in 0.8 seconds each, and 13 of the 17 Latvian ones.
 
 ```sh
 python trial/try-model.py qwen3.5:9b

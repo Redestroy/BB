@@ -760,6 +760,10 @@ TEST_CASE_FIXTURE(Fixture, "warn watches until it is stopped") {
 	CHECK_FALSE(Run("warn stop motion").ok);
 	CHECK(Run("warn stop").ok);
 	CHECK(Run("warn stop").message == "nothing is watched");
+	// It leaves the display after a while.
+	for (int i = 0; i < 4 && !agent->State().message.empty(); ++i)
+		Until([this] { return agent->State().message.empty(); });
+	CHECK(agent->State().message.empty());
 
 	REQUIRE(Run("warn crowd").ok); // its tool looks at the newest picture
 	REQUIRE(Until([this] { return agent->State().warnings == 2; }));

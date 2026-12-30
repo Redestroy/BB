@@ -28,6 +28,7 @@ namespace bb {
 		constexpr const char *kAuto = "auto";
 		constexpr const char *kInvestigate = "[TOOL] [--on CAMERA] [PHOTO]";
 
+		constexpr double kWarningTime = 30; // s on the display
 		constexpr std::size_t kMostWatches = 10;
 		constexpr std::size_t kMostSubtitle = 500; // bytes of the text of a tool
 
@@ -589,6 +590,11 @@ namespace bb {
 			}
 
 			void CheckWatches(Agent &agent, double t) {
+				if (!warning_.empty() && t >= warning_ends_) { // unless something else is shown by now
+					if (agent.State().message == warning_)
+						agent.State().message.clear();
+					warning_.clear();
+				}
 				for (Watch &watch : watches_) {
 					watch.RunTool(t, agent.Path("."), *main_, *pictures_, *findings_);
 					if (!watch.Check(agent.Head().Controller().World(), t))
@@ -601,6 +607,8 @@ namespace bb {
 					std::strftime(time, sizeof time, "%H:%M:%S", &parts);
 					try {
 						FindDevice<DisplayNode>(agent.Head()).ShowText(std::string(time) + "  " + watch.Text());
+						warning_ = agent.State().message;
+						warning_ends_ = t + kWarningTime;
 					} catch (const std::exception &) {
 						// Without a display, `warn` still tells about it.
 					}
@@ -685,6 +693,8 @@ namespace bb {
 			std::shared_ptr<PictureStore> pictures_;
 			std::shared_ptr<Findings> findings_ = std::make_shared<Findings>();
 			std::vector<Watch> watches_;
+			std::string warning_; // as shown on the display
+			double warning_ends_ = 0;
 			std::shared_ptr<std::string> main_ = std::make_shared<std::string>();
 			std::shared_ptr<Slides> slides_ = std::make_shared<Slides>();
 		};

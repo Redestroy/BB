@@ -127,7 +127,7 @@ bb run investigate --model haiku desk.jpg "is the lamp on?"
 
 ## Watch, and warn
 
-`warn` watches until you stop it. Each time the condition becomes true, BB looks alarmed for a moment and shows the warning with its time as a subtitle:
+`warn` watches until you stop it. Each time the condition becomes true, BB looks alarmed for a moment and shows the warning with its time as a subtitle, for 30 seconds:
 
 ```sh
 bb run warn motion                 # one of the names in camera.conf: motion, dark, face
@@ -142,7 +142,7 @@ bb run warn stop motion            # ends one; without a name, all
 - **Small or distant things** do not count as motion with the usual settings. A lower `area` in `[motion]` finds more.
 - **A restart of the agent** ends all watches.
 
-A watch can run a [tool](#run-a-photo-through-a-program) on a new picture every few seconds, as `warn face` does with `faces`. When the tool prints a name and a number, such as `faces: 2`, that is in the field `seen.faces` for conditions and tasks. Add your own in `camera.local.conf`:
+A watch can run a [tool](#run-a-photo-through-a-program) on a new picture every few seconds, as `warn face` does with `faces`. On the Jetson that takes about a quarter of one core; a longer `every` takes less. When the tool prints a name and a number, such as `faces: 2`, that is in the field `seen.faces` for conditions and tasks. Add your own in `camera.local.conf`:
 
 ```ini
 [warning crowd]
