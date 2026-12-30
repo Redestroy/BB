@@ -134,6 +134,8 @@ namespace bb {
 			lines.push_back(Row("face").Add(s.face));
 		if (s.looks)
 			lines.push_back(Row("looks").Add(s.looks));
+		if (s.warnings)
+			lines.push_back(Row("warnings").Add(s.warnings));
 		return lines;
 	}
 
@@ -193,6 +195,8 @@ namespace bb {
 				s.face = f.Text();
 			} else if (f.Key() == "looks") {
 				s.looks = f.Int();
+			} else if (f.Key() == "warnings") {
+				s.warnings = f.Int();
 			}
 		}
 		return s;

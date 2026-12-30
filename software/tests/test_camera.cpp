@@ -17,6 +17,7 @@
 #include "PipelineCamera.h"
 #include "Processors.h"
 #include "VirtualCamera.h"
+#include "Watch.h"
 #include "bb/Agent.h"
 #include "bb/Jpeg.h"
 #include "bb/Modules.h"
@@ -500,7 +501,7 @@ TEST_CASE_FIXTURE(Fixture, "mistakes in camera.conf") {
 	};
 	CHECK(problem("[store]\nseconds = 1000\n") == "camera.conf line 2: expected a number from 1 to 120");
 	CHECK(problem("[motion]\nseconds = 3\n") == "camera.conf line 2: unknown setting 'seconds'");
-	CHECK(problem("[stream a-b]\n").find("the name of a stream or tool is made of") != std::string::npos);
+	CHECK(problem("[stream a-b]\n").find("the name of a stream, tool or warning is made of") != std::string::npos);
 	CHECK(problem("[stream a]\nurl = http://x\n") == "camera.conf line 2: url starts with rtsp:// or rtsps://");
 	CHECK(problem("[stream a]\nurl = rtsp://u:p@x/y\n") == "camera.conf line 2: no user or password in a url; use key_file");
 	CHECK(problem("[stream a]\nrate = 1\n") == "camera.conf: [stream a] has no url");
@@ -691,4 +692,90 @@ TEST_CASE_FIXTURE(Fixture, "a tool gets a photo, and gives back text and a chang
 
 	File("camera.local.conf", "[tool blind]\nrun = true\n");
 	CHECK(Run("investigate").message == "camera.local.conf line 2: run needs {photo}, where the program finds the photo");
+}
+
+TEST_CASE("conditions in the words of a person") {
+	MRS::Environment::Worldview world;
+	world.SetScalar("camera.light", 40, 0);
+	world.SetBool("camera.motion", true, 0);
+	const auto is = [&](const std::string &text) { return bb::ReadCondition(text)->Evaluate({world, 0, 0, nullptr, {}}); };
+	using MRS::Task::Truth;
+	for (const char *yes : {"camera.motion", "camera.light > 39", "camera.light<=40", "camera.light = 40", "camera.light != 41",
+	                        "camera.motion and camera.light >= 40", "not camera.motion or camera.light < 50"})
+		CHECK_MESSAGE(is(yes) == Truth::True, yes);
+	for (const char *no : {"not camera.motion", "camera.light < 40", "camera.motion and camera.light > 40"})
+		CHECK_MESSAGE(is(no) == Truth::False, no);
+	CHECK(is("seen.faces > 0") == Truth::Unknown);
+	for (const char *wrong : {"", "and", "camera.light <", "camera.light < dark", "camera.light < 1 or", "< 10",
+	                          "camera.light 10", "a and b or c", "camera..light", "not", "camera.light < 1 < 2", "camera/light"})
+		CHECK_THROWS_MESSAGE(bb::ReadCondition(wrong), wrong);
+}
+
+TEST_CASE("a watch warns once each time") {
+	MRS::Environment::Worldview world;
+	bb::Watch watch("motion", {"camera.motion", "", "", "", 5}, std::nullopt);
+	const auto at = [&](double t, bool motion) {
+		world.SetBool("camera.motion", motion, t);
+		return watch.Check(world, t);
+	};
+	CHECK_FALSE(watch.Check(world, 0)); // not known
+	CHECK(at(1, true));
+	CHECK_FALSE(at(2, true));
+	CHECK_FALSE(at(3, false));
+	CHECK_FALSE(at(4, true)); // too soon after the last one
+	CHECK(at(12, true));      // but it is still true
+	CHECK_FALSE(at(30, true));
+	world.Erase("camera.motion"); // no pictures for a while: not a new motion
+	CHECK_FALSE(watch.Check(world, 31));
+	CHECK_FALSE(at(32, true));
+	CHECK(watch.Describe(world, 33) == "motion  camera.motion, true now, warned 2 times, last 21 s ago");
+}
+
+TEST_CASE_FIXTURE(Fixture, "warn watches until it is stopped") {
+	File("nothing/sys/class/drm/card0-HDMI-A-1/status", "connected\n");
+	File("count.sh", "echo 'faces: 2'; echo 'face: left, 10 %'; echo x >> runs\n");
+	File("camera.local.conf", "[tool count]\nrun = sh count.sh {photo}\n"
+	                          "[warning crowd]\ncondition = seen.faces > 1\ntext = a crowd\ntool = count\nevery = 1\n");
+	File("show/1.jpg", Jpeg(320, 240, 100));
+	File("show/2.jpg", Jpeg(320, 240, 100, 50, 250));
+	Begin();
+	CHECK(Run("warn").message == "nothing is watched; camera.conf has crowd, dark, face, motion");
+	CHECK(Run("warn moton").message.find("no warning 'moton'") == 0);
+	CHECK(Run("warn camera.light <").message.find("a condition is") == 0);
+	REQUIRE(Run("warn motion").ok);
+	CHECK(Run("warn motion").message == "that is watched already");
+	REQUIRE(Run("warn camera.virtual_camera.light < 20").ok);
+	CHECK(agent->State().warnings == 0);
+
+	Start("see show");
+	REQUIRE(Until([this] { return agent->State().warnings == 1; }));
+	CHECK(agent->State().message.substr(8) == "  something moves");
+	CHECK(bb::ReadStatus(bb::WriteStatus(agent->State())).warnings == 1);
+	CHECK(Run("warn").ok);
+	CHECK(lines.size() == 2);
+	CHECK(lines[0].find("motion  camera.motion, true now, warned 1 time, last ") == 0);
+	CHECK(lines[1] == "camera.virtual_camera.light < 20, not now");
+
+	CHECK(Run("warn stop motion").ok);
+	CHECK_FALSE(Run("warn stop motion").ok);
+	CHECK(Run("warn stop").ok);
+	CHECK(Run("warn stop").message == "nothing is watched");
+
+	REQUIRE(Run("warn crowd").ok); // its tool looks at the newest picture
+	REQUIRE(Until([this] { return agent->State().warnings == 2; }));
+	CHECK(agent->State().message.substr(8) == "  a crowd");
+	CHECK(World().Scalar("seen.faces", Now()) == 2.0);
+	CHECK(World().Scalar("seen.virtual_camera.faces", Now()) == 2.0);
+	CHECK_FALSE(World().Has("seen.face"));
+	CHECK(agent->State().looks == 0);
+	REQUIRE(Run("see show/1.jpg").ok);
+	REQUIRE(Until([this] { return fs::file_size(path + "/runs") >= 4; }));
+	CHECK(agent->State().warnings == 2);
+	CHECK(Run("warn stop").ok);
+	const auto runs = fs::file_size(path + "/runs");
+	Until([this, end = Now() + 2]() { return Now() > end; });
+	CHECK(fs::file_size(path + "/runs") <= runs + 2);
+
+	File("camera.local.conf", "[warning x]\ncondition = a.b\ntool = none\n");
+	CHECK(Run("warn x").message == "camera.conf: [warning x] names no [tool ...] of camera.conf");
 }

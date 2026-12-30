@@ -125,6 +125,33 @@ bb run investigate --model haiku desk.jpg "is the lamp on?"
 
 **This is the only way a picture leaves your network,** and only a person, a task or a device with a key that may control BB can use it: a language model behind `do` cannot. `NAME` is a backend in `llm.conf`, and [its limits](../llm/README.md#paid-services) count. Without a question it says what is in the picture.
 
+## Watch, and warn
+
+`warn` watches until you stop it. Each time the condition becomes true, BB looks alarmed for a moment and shows the warning with its time as a subtitle:
+
+```sh
+bb run warn motion                 # one of the names in camera.conf: motion, dark, face
+bb run warn "camera.light > 80"    # or a condition of your own
+bb run warn                        # what is watched, whether it is true now, and how often it warned
+bb run warn stop motion            # ends one; without a name, all
+```
+
+- **A condition** is a [world field](#world-fields) that is true or false, `not FIELD`, or a comparison of a field and a number with `<`, `<=`, `=`, `!=`, `>=` or `>`. Join several with `and`, or with `or`. BB turns it into an MRS condition, so any world field will do, such as `audio.speech`.
+- **Quotes:** in a shell, `<` and `>` need them.
+- **Not too often:** at least 10 seconds are between two warnings of one watch. Without pictures nothing is known, and BB does not warn.
+- **Small or distant things** do not count as motion with the usual settings. A lower `area` in `[motion]` finds more.
+- **A restart of the agent** ends all watches.
+
+A watch can run a [tool](#run-a-photo-through-a-program) on a new picture every few seconds, as `warn face` does with `faces`. When the tool prints a name and a number, such as `faces: 2`, that is in the field `seen.faces` for conditions and tasks. Add your own in `camera.local.conf`:
+
+```ini
+[warning crowd]
+condition = seen.faces >= 3
+text = so many people
+tool = faces
+every = 10
+```
+
 ## Several cameras
 
 - **The main camera** is the one that commands and fields mean when they name none. With `main = auto` it is the first real camera in use. Without one, it is the virtual camera that `see` used last.
@@ -138,8 +165,9 @@ bb run investigate --model haiku desk.jpg "is the lamp on?"
 | `camera.light` | How bright the picture is, in percent |
 | `camera.motion` | Whether something moves. Short pauses count as motion |
 | `camera.motion_at` | When the last motion began, in seconds since the agent started |
+| `seen.NAME` | A number that a tool found, while a [watch](#watch-and-warn) runs it |
 
-These are of the main camera. Those of each camera have its name in them, such as `camera.virtual_camera.light`. Three seconds after the last picture, light is no longer known, and nothing moves. A camera that starts again is not motion either, although it may see everything a bit brighter.
+These are of the main camera. Those of each camera have its name in them, such as `camera.virtual_camera.light` or `seen.virtual_camera.faces`. Three seconds after the last picture, light is no longer known, and nothing moves. A camera that starts again is not motion either, although it may see everything a bit brighter.
 
 Motion is a change of brightness between two pictures, after taking away what changed everywhere. So a lamp that lights the whole picture evenly is no motion, but a shadow is, and so is a camera that moves.
 
@@ -155,7 +183,7 @@ A_1: A_RUN "show 'I see you'"/
 
 ## Settings
 
-In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, which wins. They are read when the agent starts, but tools for every `investigate`.
+In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, which wins. They are read when the agent starts, but tools and warnings for every `investigate` and `warn`.
 
 | Setting | Meaning |
 | --- | --- |
@@ -169,6 +197,7 @@ In [`camera.conf`](../config/camera.conf). Your own go in `camera.local.conf`, w
 | `still` | Seconds without a change that end a motion |
 | `[virtual]` `rate` | Pictures a second from a folder |
 | `[tool NAME]` `run`, `timeout`, `help` | A [program for `investigate`](#run-a-photo-through-a-program). `timeout` is in seconds, 30 if not set |
+| `[warning NAME]` `condition`, `text`, `tool`, `every`, `on` | What [`warn NAME`](#watch-and-warn) watches. `every` is in seconds, 5 if not set. `on` is the camera for the tool, if not the main one |
 | `[photo]` `keep_free` | Megabytes that stay free on the disk with the photos |
 
 ## In code

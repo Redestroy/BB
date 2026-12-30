@@ -106,6 +106,8 @@ namespace bb {
 			add("names", "exec", "NAME", Entries(settings.programs));
 			if (config.commands.count("investigate"))
 				add("names", "investigate", "TOOL", ToolNames(agent));
+			if (config.commands.count("warn"))
+				add("names", "warn", "CONDITION", WarningNames(agent));
 			add("names", "api", "NAME", Entries(settings.apis));
 			// What is connected to BB is nobody else's business. With one device there is nothing to choose.
 			if (const auto displays = Devices<DisplayNode>(agent); displays.size() > 1)

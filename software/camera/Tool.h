@@ -20,6 +20,8 @@ namespace bb {
 	using Tools = std::map<std::string, ToolSettings>;
 	// Those in camera.conf, for a language model: "faces (finds faces)". Throws std::runtime_error.
 	std::vector<std::string> ToolNames(const Agent &agent);
+	// The same for what `warn` can watch.
+	std::vector<std::string> WarningNames(const Agent &agent);
 
 	// Runs a tool in `folder` on the photo and prints its text. Then calls `done` with that text, and the changed photo or null,
 	// and ends with the result that this returns. The files are in memory, not on the SD card, and are gone after that. Throws
