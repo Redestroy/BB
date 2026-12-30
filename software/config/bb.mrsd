@@ -4,8 +4,10 @@
 @: MRS 0.1/
 
 D: D_H bb head.default 3 robot_type bb role head id 1 D_1/
-D_1: D_X jetson group.default 0 D_1 D_2/
+D_1: D_X jetson group.default 0 D_1..3/
 # Runs the BB commands in tasks (A_RUN).
 D_1: D_A commands commands.bb 0/
 # Hears the files of the command `hear`.
 D_2: D_S virtual_microphone microphone.file 0/
+# Sees the pictures of the command `see`.
+D_3: D_S virtual_camera camera.file 0/

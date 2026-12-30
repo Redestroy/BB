@@ -5,3 +5,4 @@ config/display.local.conf
 config/llm.local.conf
 config/voice.local.conf
 config/audio.local.conf
+config/camera.local.conf

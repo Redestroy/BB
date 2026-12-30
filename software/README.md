@@ -18,7 +18,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 - `build.sh` uses at most 2 cores, because the Jetson Nano 2GB runs out of memory with more. Set `BB_JOBS` to change it.
 - MRS is not part of this repository, and is not changed there. BB's build adds one action to it, `A_RUN`. The build downloads the files it needs, about 1 MB, from the commit in [`cmake/mrs-files.txt`](cmake/mrs-files.txt) and checks each one. To use a local copy instead, pass `-DBB_MRS_DIR=/path/to/MRSlib/libmrs`. To move to another commit, use `tools/update-mrs.sh`.
 - `cmake --install build --prefix FOLDER` collects what BB needs to run: `bin/bb`, `bin/bb-agent`, `bin/bb-display`, `bin/bb-network`, `bin/bb-llm`, `share/bb/`, `share/bb-autostart/`, `share/bb-network/` and `share/bb-voice/`.
-- The network part needs Mbed TLS and cpp-httplib. The build downloads fixed versions (6 MB) and checks them, and nlohmann/json (1 MB) for the language models.
+- The network part needs Mbed TLS and cpp-httplib. The build downloads fixed versions (6 MB) and checks them, and nlohmann/json (1 MB) for the language models. Pictures need libjpeg-turbo (3 MB), which it downloads the same way.
 - To start BB when the Jetson powers on, see [`autostart/`](autostart/README.md).
 
 ## Folders
@@ -28,6 +28,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`agent/`](agent/) | The agent. `src/` is its core, `commands/`, `tasks/`, `face/` and `llm/` hold modules |
 | [`devices/`](devices/) | The module for the port scan and the MRS device tree |
 | [`audio/`](audio/README.md) | The module for sound: microphones, the recent sound, and telling when someone speaks |
+| [`camera/`](camera/README.md) | The module for pictures: cameras, the recent pictures, light and motion |
 | [`client/`](client/) | `bb`, and the library that talks to the agent. Does not need MRS |
 | [`display/`](display/) | The [display program](display/README.md): BB's face, and drawing on screens |
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
@@ -64,6 +65,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
 | [`Audio.h`](audio/include/bb/Audio.h) | Sound as MRS views, the microphone node, and the recent sound |
+| [`Camera.h`](camera/include/bb/Camera.h) | Pictures as MRS views, the camera node, and the recent pictures |
 | [`TaskSelector.h`](agent/tasks/TaskSelector.h) | How the next task is chosen ([task commands](agent/tasks/README.md)) |
 | [`Process.h`](agent/include/bb/Process.h) | Running another program as a job |
 | [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
@@ -82,6 +84,7 @@ bb
   jetson
     commands            (virtual)
     virtual_microphone  (virtual)
+    virtual_camera      (virtual)
     display             J4 HDMI, 1920x1080, default (virtual)
     hub                 HUB USB 1-3, USB 2.0 Hub (virtual)
   external
@@ -93,7 +96,7 @@ bb
 
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
 - **`commands`** is not hardware. It takes the BB commands in tasks, as an MRS actuator.
-- **`virtual_microphone`** is not hardware either. It [hears files](audio/README.md).
+- **`virtual_microphone`** and **`virtual_camera`** are not hardware either. They [hear](audio/README.md) and [see](camera/README.md) files.
 - **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
 - **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
 - **Unknown devices** are listed with their USB number. Serial numbers are never read.
@@ -130,6 +133,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Tasks: `task ...`, `behaviour ...` | `agent/tasks/`, `tests/test_tasks.cpp`, `tests/test_behaviours.cpp` | `Status::task`, the tasks on `HeadNode::Controller`, `HeadNode::SetLibrary` |
 | Commands: `show`, `play`, `exec`, `api` | `agent/commands/BasicModule.cpp`, `tests/test_basic.cpp`; settings in [`config/commands.conf`](config/README.md) | Nothing: `show` uses the display node |
 | Sound: `hear`, `microphone` | `audio/`, `tests/test_audio.cpp`; settings in [`config/audio.conf`](audio/README.md#settings) | The world fields `audio.*` |
+| Pictures: `see`, `camera` | `camera/`, `tests/test_camera.cpp`; settings in [`config/camera.conf`](camera/README.md#settings) | The world fields `camera.*` |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |

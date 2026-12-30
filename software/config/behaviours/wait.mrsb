@@ -38,3 +38,15 @@ C_1: C_N/
 C_2: C_N/
 A_1: A_W 1/
 A_2: A_N/
+
+# Something moves in front of the main camera: the same with ?_1: camera.motion T/.
+B: B_E wait_motion C_? camera.motion 10 T_1/
+T_1: T_B 0 1 0 C_1 C_2 C_3 T_1/
+C_1: C_N/
+C_2: C_N/
+C_3: C_N/
+T_1: T_A 0 1 0 C_1 C_2 A_1..2/
+C_1: C_N/
+C_2: C_N/
+A_1: A_W 1/
+A_2: A_N/
