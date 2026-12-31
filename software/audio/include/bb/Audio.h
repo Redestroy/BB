@@ -7,10 +7,11 @@
 #include <vector>
 
 #include "bb/HeadNode.h"
+#include "bb/SensorState.h"
 
 namespace bb {
 	// The code of a view with sound. Its values are the samples a second, then the samples from -32768 to 32767, of one
-	// channel. Its stamp is the time of the first sample.
+	// channel. Its stamp is the time of the first sample, its source the name of the microphone.
 	inline constexpr const char *kAudioView = "V_AUD";
 
 	// A stretch of sound without gaps.
@@ -22,12 +23,12 @@ namespace bb {
 		double End() const { return rate > 0 ? start + static_cast<double>(samples.size()) / rate : start; }
 	};
 
-	MRS::Environment::View ToView(const Sound &sound);
+	MRS::Environment::View ToView(const Sound &sound, const std::string &microphone = {});
 	// Throws std::runtime_error for a view that holds no sound.
 	Sound SoundOf(const MRS::Environment::View &view);
 
 	// Every microphone, whatever is behind it: Sample adds a V_AUD view with the sound since the last call.
-	class MicrophoneNode : public MRS::Device::Sensor {
+	class MicrophoneNode : public MRS::Device::Sensor, public SensorState {
 	  protected:
 		void OnConfigure() override { Declare(MRS::Device::Capability::ViewOf(kAudioView)); }
 	};

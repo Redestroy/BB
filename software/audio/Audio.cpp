@@ -11,10 +11,11 @@ namespace bb {
 		constexpr double kShortGap = 1.0; // s
 	}
 
-	MRS::Environment::View ToView(const Sound &sound) {
+	MRS::Environment::View ToView(const Sound &sound, const std::string &microphone) {
 		MRS::Environment::View view;
 		view.code = kAudioView;
 		view.stamp = sound.start;
+		view.source = microphone;
 		view.values.reserve(sound.samples.size() + 1);
 		view.values.push_back(sound.rate);
 		view.values.insert(view.values.end(), sound.samples.begin(), sound.samples.end());
@@ -76,7 +77,7 @@ namespace bb {
 	}
 
 	const AudioStore &RecentAudio(HeadNode &head) {
-		if (const auto *found = dynamic_cast<StoreProcessor *>(head.Controller().Model().chain.Find(StoreProcessor::kName)))
+		if (const auto *found = dynamic_cast<const StoreProcessor *>(head.Processor(StoreProcessor::kName)))
 			return found->Store();
 		throw std::runtime_error("no microphone that works");
 	}

@@ -2,7 +2,7 @@
 
 The BB agent: a background process that takes commands and runs them. It is written in C++17 on top of [`libmrs`](https://github.com/Redestroy/MRS/tree/spatial-3d/MRSlib/libmrs), and is the MRS head node of the robot.
 
-`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md) and [commands and questions in plain words](llm/README.md) and [by voice](voice/README.md).
+`bb run help` lists the commands; the [task commands](agent/tasks/README.md) and the [display](display/README.md) have pages of their own, and so do [commands over the network](network/README.md) and [commands and questions in plain words](llm/README.md) and [by voice](voice/README.md), and [what BB is aware of](world/README.md).
 
 ## Build and run
 
@@ -34,6 +34,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
 | [`llm/`](llm/README.md) | The program that asks a language model or a speech service, for `do`, `ask` and `listen` |
 | [`voice/`](voice/README.md) | The module for commands by voice, and the speech server for your own computer |
+| [`world/`](world/README.md) | The module that shows what BB is aware of: sensors, view processors and world fields |
 | [`config/`](config/) | What the agent reads when it runs |
 | [`autostart/`](autostart/README.md) | Starting the agent and the display at power-on |
 | [`tests/`](tests/) | Tests |
@@ -64,6 +65,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`Agent.h`](agent/include/bb/Agent.h) | What a module can reach: commands, the runner, the head node, the status, config files |
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
+| [`SensorState.h`](agent/include/bb/SensorState.h) | What a sensor says about itself: why it gives nothing |
 | [`Audio.h`](audio/include/bb/Audio.h) | Sound as MRS views, the microphone node, and the recent sound |
 | [`Camera.h`](camera/include/bb/Camera.h) | Pictures as MRS views, the camera node, and the recent pictures |
 | [`Jpeg.h`](camera/include/bb/Jpeg.h) | Reading JPEG pictures; the display uses it too |
@@ -139,6 +141,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Pictures: `see`, `camera`, `look`, `photo`, `investigate`, `warn` | `camera/`, `tests/test_camera.cpp`; settings in [`config/camera.conf`](camera/README.md#settings) | The world fields `camera.*` and `seen.*`, `Status::looks` and `warnings`, the photos folder |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
+| Awareness: `sensors`, `processors`, `world` | `world/`, `tests/test_world.cpp` | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

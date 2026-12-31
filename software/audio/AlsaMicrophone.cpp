@@ -72,7 +72,7 @@ namespace bb {
 			sound.start = next_ && std::abs(*next_ - start) < kJump ? *next_ + 0.01 * (start - *next_) : start;
 			next_ = sound.End();
 			if (!playback_->Playing())
-				out.push_back(ToView(sound));
+				out.push_back(ToView(sound, LocalName()));
 		}
 		if (!runs || t - heard_ > kSilent) {
 			problem_ = recorder_->Error();

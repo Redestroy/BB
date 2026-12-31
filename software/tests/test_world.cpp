@@ -1,0 +1,221 @@
+// What BB is aware of: how regular the views are, past fields, and the commands sensors, processors and world.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <thread>
+#include <unistd.h>
+
+#include "Records.h"
+#include "bb/Agent.h"
+#include "bb/Audio.h"
+#include "bb/Modules.h"
+
+namespace {
+	namespace fs = std::filesystem;
+	using Lines = std::vector<std::string>;
+	using MRS::Environment::View;
+
+	const View kView{"V_TMP", 0, {21.5}, "", ""};
+
+	struct Fixture {
+		std::string path = (fs::temp_directory_path() / ("bb-world-" + std::to_string(getpid()))).string();
+		std::unique_ptr<bb::Agent> agent;
+		Lines lines;
+
+		Fixture() {
+			fs::remove_all(path);
+			fs::copy(std::string(BB_SOURCE_DIR) + "/config", path, fs::copy_options::recursive);
+			setenv("BB_SCAN_ROOT", (path + "/nothing").c_str(), 1);
+			agent = std::make_unique<bb::Agent>(path, bb::MakeModules());
+			agent->Tick();
+		}
+		~Fixture() {
+			agent.reset();
+			fs::remove_all(path);
+		}
+		std::optional<bb::Result> Start(const std::string &line) {
+			lines.clear();
+			std::optional<bb::Result> result;
+			agent->Runner().Run(
+			    line, bb::Source::CLI, [this](const std::string &text) { lines.push_back(text); },
+			    [&result](const bb::Result &r) { result = r; });
+			return result;
+		}
+		bb::Result Run(const std::string &line) {
+			const auto result = Start(line);
+			REQUIRE(result.has_value());
+			return *result;
+		}
+		// The line that starts with these words, without the spaces between columns.
+		std::string Line(const std::string &start) const {
+			for (const std::string &line : lines) {
+				std::string plain;
+				for (const char c : line)
+					if (c != ' ' || (!plain.empty() && plain.back() != ' '))
+						plain += c;
+				if (plain.compare(0, start.size() + 1, start + " ") == 0)
+					return plain;
+			}
+			return "";
+		}
+		void Hear(double seconds, int loudness) {
+			bb::Sound sound;
+			sound.rate = 16000;
+			sound.samples.resize(static_cast<std::size_t>(seconds * sound.rate));
+			for (std::size_t i = 0; i < sound.samples.size(); ++i)
+				sound.samples[i] = static_cast<std::int16_t>(loudness * std::sin(static_cast<double>(i) * 0.3));
+			sound.start = agent->Head().Platform().Time() - seconds;
+			agent->Head().Controller().InjectViews({bb::ToView(sound, "virtual_microphone")});
+			agent->Tick();
+		}
+		bool Has(const std::string &text, const std::string &part) const { return text.find(part) != std::string::npos; }
+	};
+} // namespace
+
+TEST_CASE("a sensor that gave views regularly is late when they stop") {
+	bb::ViewRecord record;
+	for (int i = 0; i < 5; ++i)
+		record.Add(kView, i * 0.2, {});
+	CHECK_FALSE(record.Rate()); // too early to tell
+	CHECK_FALSE(record.Late(100));
+	for (int i = 5; i < 60; ++i)
+		record.Add(kView, i * 0.2 + (i == 50 ? 0.1 : 0), {}); // one comes a bit later
+	REQUIRE(record.Rate());
+	CHECK(*record.Rate() == doctest::Approx(5));
+	CHECK_FALSE(record.Late(record.Last() + 2.9));
+	CHECK(record.Late(record.Last() + 3.1));
+	CHECK(record.Values() == std::vector<double>{21.5});
+
+	SUBCASE("a slow one has more time") {
+		bb::ViewRecord slow;
+		for (int i = 0; i < 20; ++i)
+			slow.Add(kView, i * 10, {});
+		CHECK_FALSE(slow.Late(slow.Last() + 45));
+		CHECK(slow.Late(slow.Last() + 51));
+	}
+	SUBCASE("a sensor for events is never late") {
+		bb::ViewRecord events;
+		for (int i = 0; i < 20; ++i)
+			events.Add(kView, i / 2 * 60 + i % 2 * 0.1, {});
+		CHECK_FALSE(events.Rate());
+		CHECK_FALSE(events.Late(1e6));
+	}
+}
+
+TEST_CASE("a sensor whose views do not change is stuck") {
+	bb::ViewRecord record;
+	for (int i = 0; i <= 30; ++i)
+		record.Add(kView, i * 0.2, 7);
+	CHECK(record.StuckSince(6.1) == 0.0);
+	record.Add(kView, 6.2, 8);
+	CHECK_FALSE(record.StuckSince(6.3));
+	for (int i = 0; i <= 30; ++i)
+		record.Add(kView, 7 + i * 0.2, {}); // may be the same
+	CHECK_FALSE(record.StuckSince(13));
+	record.Add(kView, 20, 9);
+	record.Add(kView, 30, 9); // after a pause
+	CHECK_FALSE(record.StuckSince(30));
+}
+
+TEST_CASE("changes of a field are kept") {
+	MRS::Environment::Worldview world;
+	bb::FieldRecord record;
+	world.SetMaxAge("door", 2);
+	const std::vector<bool> open{false, true, true, false, true};
+	for (std::size_t i = 0; i < open.size(); ++i) {
+		world.SetBool("door", open[i], static_cast<double>(i));
+		world.SetScalar("light", 1, static_cast<double>(i));
+		record.Update(world, static_cast<double>(i));
+	}
+	CHECK(record.Changes("light") == nullptr); // MRS keeps those
+	REQUIRE(record.Changes("door"));
+	CHECK(record.Changes("door")->size() == 4);
+	CHECK(record.TrueBetween("door", 0, 5) == std::pair<int, double>(2, 3));
+	CHECK(record.TrueBetween("door", 2, 4.5) == std::pair<int, double>(2, 1.5));
+	record.Update(world, 7); // too old by now
+	CHECK_FALSE(record.Changes("door")->back().value.has_value());
+	CHECK(record.TrueBetween("door", 0, 9) == std::pair<int, double>(2, 5));
+	world.Erase("door");
+	record.Update(world, 8);
+	CHECK(record.Changes("door")->size() == 5);
+	CHECK(record.TrueBetween("window", 0, 9) == std::pair<int, double>(0, 0));
+}
+
+TEST_CASE("sensors that wait say what for") {
+	Fixture f;
+	const bb::Result result = f.Run("sensors");
+	CHECK(result.ok);
+	CHECK(result.message == "2 sensors, 0 work, 0 fail");
+	CHECK(f.Line("virtual_microphone") == "virtual_microphone waits V_AUD - never hears the files of 'hear'");
+	CHECK(f.Line("virtual_camera") == "virtual_camera waits V_IMG - never sees the files of 'see'");
+	CHECK_FALSE(f.Run("sensors nose").ok);
+	CHECK_FALSE(f.Run("sensors a b").ok);
+}
+
+TEST_CASE("a sensor with its views, processors and fields") {
+	Fixture f;
+	f.Hear(0.1, 3000);
+	CHECK(f.Run("sensors virtual_microphone").ok);
+	CHECK(f.Has(f.Line("view"), "V_AUD, 0.0 s ago"));
+	CHECK(f.Line("read by") == "read by AudioStore, Speech, Cue");
+	CHECK(f.Has(f.Line("field"), "audio.level"));
+	CHECK(f.Run("sensors virtual_camera").ok);
+	CHECK(f.Line("view") == "view V_IMG, never");
+	CHECK(f.Run("processors").ok);
+	CHECK(f.Has(f.Line("V_AUD -> Speech"), " ms"));
+}
+
+TEST_CASE("processors, also those that wait for a sensor") {
+	Fixture f;
+	CHECK(f.Run("processors").message == "8 work, 23 wait");
+	CHECK(f.Line("V_IMG -> Scene") == "V_IMG -> Scene no view yet -> camera");
+	CHECK(f.Line("V_IMG -> PictureStore") == "V_IMG -> PictureStore no view yet");
+	CHECK(f.Line("V_BAT -> BatteryProcessor") == "V_BAT -> BatteryProcessor waits -> battery, battery.low, battery.critical");
+	CHECK(f.Line("geo.position -> GeoToLocalProcessor") == "geo.position -> GeoToLocalProcessor waits -> pose.enu");
+	CHECK_FALSE(f.Run("processors all").ok);
+}
+
+TEST_CASE("world fields") {
+	Fixture f;
+	CHECK(f.Run("world").ok);
+	CHECK(f.Line("audio.cue") == "audio.cue not known yet Cue");
+	CHECK(f.Line("camera.motion") == "camera.motion no 0.0 s ago Scene");
+	CHECK(f.Run("world audio").ok);
+	CHECK(f.Line("camera.motion").empty());
+	CHECK_FALSE(f.Line("audio.speech").empty());
+
+	CHECK(f.Run("world pose.enu.x").message == "pose.enu.x is not known: GeoToLocalProcessor waits for the field geo.position");
+	const bb::Result battery = f.Run("world battery.low");
+	CHECK_FALSE(battery.ok);
+	CHECK(battery.message == "battery.low is not known: BatteryProcessor waits for a sensor for V_BAT");
+	CHECK(f.Run("world cam").message == "no field 'cam'; 'world' lists them");
+	CHECK_FALSE(f.Run("world a b").ok);
+}
+
+TEST_CASE("one field, with a condition that MRS and warn take") {
+	Fixture f;
+	f.Hear(0.1, 3000);
+	CHECK(f.Run("world audio.level").ok);
+	CHECK(f.Has(f.Line("value"), " dB, 0."));
+	CHECK(f.Line("old") == "old after 1 s");
+	CHECK(f.Line("from") == "from Speech, reads V_AUD");
+	const std::string number = f.Line("in a task").substr(10), warn = f.Line("in warn").substr(8);
+	CHECK(f.Run("warn \"" + warn + "\"").ok);
+	CHECK(f.Run("world audio.speech").ok);
+	CHECK(f.Has(f.Line("last minute"), "yes 1 time")); // the sound was loud enough
+	CHECK(f.Run("world camera.motion").ok);
+	CHECK(f.Line("last minute") == "last minute never yes");
+	CHECK(f.Run("world audio.speech").ok);
+	CHECK(f.Line("in a task") == "in a task C_? ?_1/ with ?_1: audio.speech T/");
+	CHECK(f.Run("task add \"T: T_A w.1 1 0 C_1 C_2 A_1/ C_1: " + number + "/ C_2: C_N/ A_1: A_W 0/\"").ok);
+	CHECK(f.Run("task add \"T: T_A w.2 1 0 C_1 C_2 A_1/ C_1: C_? ?_1/ ?_1: audio.speech T/ C_2: C_N/ A_1: A_W 0/\"").ok);
+
+	f.agent->Head().Controller().World().SetId("audio.cue", "command", f.agent->Head().Platform().Time());
+	f.agent->Tick();
+	CHECK(f.Run("world audio.cue").ok);
+	CHECK(f.Has(f.Line("before"), "before command 0.0 s ago"));
+}

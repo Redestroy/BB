@@ -53,8 +53,9 @@ namespace bb {
 		explicit VirtualMicrophoneNode(std::shared_ptr<Playback> playback) : playback_(std::move(playback)) {}
 		void Sample(double t, std::vector<MRS::Environment::View> &out) override {
 			if (const Sound sound = playback_->Next(t); !sound.samples.empty())
-				out.push_back(ToView(sound));
+				out.push_back(ToView(sound, LocalName()));
 		}
+		std::string Unused() const override { return playback_->Playing() ? "" : "hears the files of 'hear'"; }
 
 	  private:
 		std::shared_ptr<Playback> playback_;

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "bb/HeadNode.h"
+#include "bb/SensorState.h"
 
 namespace bb {
 	// The code of a view with a picture. Its values are the width, the height and the format, its text is the picture itself, its
@@ -32,7 +33,7 @@ namespace bb {
 	Picture PictureOf(const MRS::Environment::View &view);
 
 	// Every camera, whatever is behind it: Sample adds a V_IMG view for each new picture.
-	class CameraNode : public MRS::Device::Sensor {
+	class CameraNode : public MRS::Device::Sensor, public SensorState {
 	  protected:
 		void OnConfigure() override { Declare(MRS::Device::Capability::ViewOf(kImageView)); }
 	};

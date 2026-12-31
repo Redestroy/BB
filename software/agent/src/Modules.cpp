@@ -13,6 +13,7 @@ namespace bb {
 		modules.push_back(MakeFaceModule());
 		modules.push_back(MakeLlmModule());
 		modules.push_back(MakeVoiceModule());
+		modules.push_back(MakeWorldModule());
 		return modules;
 	}
 } // namespace bb

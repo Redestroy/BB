@@ -5,6 +5,7 @@
 // controller: never keep a reference to either across ticks, or renew it in Module::OnHeadRebuilt.
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include <mrs/device/DeviceRegistry.h>
 #include <mrs/device/Robot.h>
 #include <mrs/robot/RobotController.h>
+#include <mrs/world/ProcessorCatalog.h>
 
 namespace bb {
 	// The Jetson as an MRS platform. Its ports come from the providers modules add; it has none of its own.
@@ -40,6 +42,16 @@ namespace bb {
 		std::string text; // for people to read
 	};
 
+	// A view processor: what it reads and writes, and what came of that.
+	struct ProcessorStatus {
+		MRS::Environment::ProcessorDescriptor what;
+		// Whether the robot has it. The others wait for a view that no sensor gives, or for a field that nothing writes.
+		bool active = false;
+		// Only of the processors that BB added; MRS does not tell about its own.
+		std::optional<double> last;    // s, when it read a view
+		std::optional<double> seconds; // that it takes for a view, on average
+	};
+
 	class HeadNode {
 	  public:
 		HeadNode();
@@ -55,6 +67,13 @@ namespace bb {
 		void AddProcessor(std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()> make) {
 			processors_.push_back(std::move(make));
 		}
+
+		// One of those that the robot has, or null. Not to be kept, as Robot().
+		const MRS::Environment::IViewProcessor *Processor(const std::string &name) const;
+		// Those of MRS and those that modules added, also the ones that the robot has no use for.
+		std::vector<ProcessorStatus> Processors() const;
+		// Called with every view of every sensor, and the time on the controller's clock, before the processors get it.
+		void SetViewListener(std::function<void(const MRS::Environment::View &, double)> f) { on_view_ = std::move(f); }
 
 		// Puts it into every tree that the device module makes. For Module::Setup.
 		void AddNetworkSensor(NetworkSensor sensor) { network_sensors_.push_back(std::move(sensor)); }
@@ -89,6 +108,8 @@ namespace bb {
 		MRS::Task::BehaviourLibrary library_;
 		std::vector<std::function<std::unique_ptr<MRS::Environment::IViewProcessor>()>> processors_;
 		std::vector<NetworkSensor> network_sensors_;
+		std::function<void(const MRS::Environment::View &, double)> on_view_;
+		MRS::Environment::ProcessorCatalog catalog_; // of the last build
 		std::string definition_;
 		std::unique_ptr<MRS::Device::Robot> robot_;
 		std::unique_ptr<MRS::Robot::RobotController> controller_; // refers to *robot_
