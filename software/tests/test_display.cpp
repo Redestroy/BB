@@ -285,13 +285,21 @@ TEST_CASE("the face follows the commands and the machine") {
 	mood.Update(status, 66);
 	CHECK(mood.Expressions(66) == Names{"idle"});
 
+	// A warning goes over everything, also a face that `emote` asked for.
+	status.warnings = 1;
+	status.face = "tired";
+	mood.Update(status, 67);
+	CHECK(mood.Expressions(69) == Names{"idle", "stress2"});
+	CHECK(mood.Expressions(70.1) == Names{"idle", "tired"});
+	status.face.clear();
+
 	// The states stay below the command, and do not flicker at their limits.
 	status.metrics.temperature = 71;
 	status.metrics.memory = 24;
 	status.metrics.battery = 5;
 	status.activity = {8, "exec x"};
-	mood.Update(status, 70);
-	CHECK(mood.Expressions(70) == Names{"idle", "stress2", "tired", "hot", "serious"});
+	mood.Update(status, 71);
+	CHECK(mood.Expressions(71) == Names{"idle", "stress2", "tired", "hot", "serious"});
 	status.metrics.temperature = 68;
 	status.metrics.memory = 26;
 	mood.Update(status, 80);

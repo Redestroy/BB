@@ -28,7 +28,7 @@ An answer is only text, which BB never runs. Each question stands alone: BB does
 
 ## What it may do
 
-- **At once:** `show`, `play`, `emote`, `look`, `photo`, `scan`, `status`, `help`, `behaviour list` and `task start`, `pause`, `resume` and `stop`.
+- **At once:** `show`, `play`, `emote`, `look`, `photo`, `warn`, `scan`, `status`, `help`, `behaviour list` and `task start`, `pause`, `resume` and `stop`.
 - **After your `yes`:** `tree`, `task list`, `exec`, `api`, `task load`, `task select`, `behaviour load` and `investigate`. If one command of a text needs it, all of them wait.
 - **Never:** everything else.
 
@@ -83,7 +83,7 @@ Without its key file, a backend is passed over. To use one by default, name it i
 
 ## What a model gets to know
 
-For `do`: the text, the commands it may use, and the names of faces, audio files, task files, programs, APIs and tools for photos. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
+For `do`: the text, the commands it may use, and the names of faces, audio files, task files, programs, APIs, tools for photos and warnings. A backend with `private = yes` also gets the names of displays and speakers. What a command prints never goes to a model.
 
 A picture goes only to a backend with `private = yes`, unless you name another one with [`investigate --model`](../camera/README.md#with-a-cloud-model).
 
@@ -91,7 +91,7 @@ A picture goes only to a backend with `private = yes`, unless you name another o
 
 `bb-agent` starts `bb-llm` for each request, so that waiting for a model holds nothing up. [`Request.h`](src/Request.h) has the format between the two. [`Usage.h`](src/Usage.h) is the log and the limits. The agent checks every command again before it runs it ([`LlmModule.cpp`](../agent/llm/LlmModule.cpp)).
 
-[`trial/`](trial/) has 89 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 67 of the 72 English ones right, in 0.6 seconds each, and 14 of the 17 Latvian ones.
+[`trial/`](trial/) has 94 test phrases and a script that tries them on a model, without running anything. `qwen3.5:9b` on an RTX 4060 got 72 of the 77 English ones right, in 0.8 seconds each, and 13 of the 17 Latvian ones.
 
 ```sh
 python trial/try-model.py qwen3.5:9b

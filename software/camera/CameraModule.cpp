@@ -15,6 +15,7 @@
 #include "Processors.h"
 #include "Tool.h"
 #include "VirtualCamera.h"
+#include "Watch.h"
 #include "bb/Agent.h"
 #include "bb/ConfigFile.h"
 #include "bb/Devices.h"
@@ -27,6 +28,8 @@ namespace bb {
 		constexpr const char *kAuto = "auto";
 		constexpr const char *kInvestigate = "[TOOL] [--on CAMERA] [PHOTO]";
 
+		constexpr double kWarningTime = 30; // s on the display
+		constexpr std::size_t kMostWatches = 10;
 		constexpr std::size_t kMostSubtitle = 500; // bytes of the text of a tool
 
 		struct CameraConfig {
@@ -37,6 +40,7 @@ namespace bb {
 			WebcamSettings webcam;
 			Streams streams;
 			Tools tools;
+			WatchList warnings;
 			double rate = 5;        // pictures a second of a virtual camera
 			double keep_free = 500; // MB on the disk with the photos
 		};
@@ -46,7 +50,7 @@ namespace bb {
 			if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0])) ||
 			    !std::all_of(name.begin(), name.end(), plain))
 				throw std::runtime_error(
-				    "the name of a stream or tool is made of letters, digits and _, and starts with no digit");
+				    "the name of a stream, tool or warning is made of letters, digits and _, and starts with no digit");
 			return name;
 		}
 
@@ -88,6 +92,22 @@ namespace bb {
 				throw std::runtime_error("unknown setting '" + key + "'");
 		}
 
+		void SetWarning(WatchSettings &warning, const std::string &key, const std::string &value) {
+			if (key == "condition") {
+				ReadCondition(value); // only to check it
+				warning.condition = value;
+			} else if (key == "text")
+				warning.text = value;
+			else if (key == "tool")
+				warning.tool = value;
+			else if (key == "on")
+				warning.camera = value;
+			else if (key == "every")
+				warning.every = ReadNumber(value, 1, 3600);
+			else
+				throw std::runtime_error("unknown setting '" + key + "'");
+		}
+
 		CameraConfig ReadCameraConfig(const Agent &agent) {
 			CameraConfig config;
 			struct Number {
@@ -118,6 +138,10 @@ namespace bb {
 						ToolSettings &tool = config.tools[PlainName(header.substr(5))] = {};
 						return [&](const std::string &key, const std::string &value) { SetTool(agent, tool, key, value); };
 					}
+					if (header.compare(0, 8, "warning ") == 0) {
+						WatchSettings &warning = config.warnings[PlainName(header.substr(8))] = {};
+						return [&](const std::string &key, const std::string &value) { SetWarning(warning, key, value); };
+					}
 					if (header != "camera" && header != "store" && header != "motion" && header != "virtual" &&
 					    header != "photo" && header != "webcam")
 						throw std::runtime_error("unknown section [" + header + "]");
@@ -145,6 +169,12 @@ namespace bb {
 			for (const auto &[name, tool] : config.tools)
 				if (tool.run.empty())
 					throw std::runtime_error("camera.conf: [tool " + name + "] has no run setting");
+			for (const auto &[name, warning] : config.warnings) {
+				if (warning.condition.empty())
+					throw std::runtime_error("camera.conf: [warning " + name + "] has no condition");
+				if (!warning.tool.empty() && !config.tools.count(warning.tool))
+					throw std::runtime_error("camera.conf: [warning " + name + "] names no [tool ...] of camera.conf");
+			}
 			return config;
 		}
 
@@ -213,7 +243,7 @@ namespace bb {
 				use_ = config.use;
 				rate_ = config.rate;
 				keep_free_ = config.keep_free * 1e6;
-				const auto store =
+				const auto store = pictures_ =
 				    std::make_shared<PictureStore>(config.seconds, static_cast<std::size_t>(config.megabytes * 1e6));
 				HeadNode &head = agent.Head();
 				head.Devices().Add(VirtualCameraNode::kType, [this] { return std::make_unique<VirtualCameraNode>(slides_); });
@@ -243,6 +273,14 @@ namespace bb {
 				     [this, &agent](const Call &call) { return Investigate(agent, call); }, false, true});
 				agent.Commands().Add({"look raw", "", "the picture of the last look, for the display",
 				                      [this](const Call &call) { return RawLook(call); }, true, false, true});
+				head.AddProcessor([findings = findings_] { return std::make_unique<FindingsProcessor>(findings); });
+				agent.Commands().Add(
+				    {"warn", "[CONDITION]",
+				     "watches what the camera sees and warns each time CONDITION becomes true, until 'warn stop'; "
+				     "without CONDITION, lists what is watched",
+				     [this, &agent](const Call &call) { return Warn(agent, call); }});
+				agent.Commands().Add({"warn stop", "[CONDITION]", "stops watching for CONDITION, or for everything",
+				                      [this](const Call &call) { return StopWarning(call); }});
 				for (const char *name : {"photo", "snap"})
 					agent.Commands().Add(
 					    {name, "[--on CAMERA] [FILE]",
@@ -278,7 +316,8 @@ namespace bb {
 				ChooseMain(agent);
 			}
 
-			void Tick(Agent &agent, double) override {
+			void Tick(Agent &agent, double t) override {
+				CheckWatches(agent, t);
 				if (seeing_ && !slides_->Showing(*main_)) {
 					seeing_ = false;
 					ChooseMain(agent);
@@ -550,6 +589,85 @@ namespace bb {
 				return Result::Ok();
 			}
 
+			void CheckWatches(Agent &agent, double t) {
+				if (!warning_.empty() && t >= warning_ends_) { // unless something else is shown by now
+					if (agent.State().message == warning_)
+						agent.State().message.clear();
+					warning_.clear();
+				}
+				for (Watch &watch : watches_) {
+					watch.RunTool(t, agent.Path("."), *main_, *pictures_, *findings_);
+					if (!watch.Check(agent.Head().Controller().World(), t))
+						continue;
+					++agent.State().warnings;
+					const std::time_t now = std::time(nullptr);
+					std::tm parts{};
+					char time[16];
+					localtime_r(&now, &parts);
+					std::strftime(time, sizeof time, "%H:%M:%S", &parts);
+					try {
+						FindDevice<DisplayNode>(agent.Head()).ShowText(std::string(time) + "  " + watch.Text());
+						warning_ = agent.State().message;
+						warning_ends_ = t + kWarningTime;
+					} catch (const std::exception &) {
+						// Without a display, `warn` still tells about it.
+					}
+				}
+			}
+
+			static std::string Joined(const std::vector<std::string> &words) {
+				std::string text;
+				for (const std::string &word : words)
+					text += (text.empty() ? "" : " ") + word;
+				return text;
+			}
+
+			Outcome Warn(Agent &agent, const Call &call) {
+				const CameraConfig config = ReadCameraConfig(agent);
+				if (call.args.empty()) {
+					for (const Watch &watch : watches_)
+						call.print(watch.Describe(agent.Head().Controller().World(), agent.Head().Platform().Time()));
+					std::string names;
+					for (const auto &entry : config.warnings)
+						names += (names.empty() ? "" : ", ") + entry.first;
+					return Result::Ok(std::string(watches_.empty() ? "nothing is watched; " : "") + "camera.conf has " +
+					                  (names.empty() ? "no warnings" : names));
+				}
+				const std::string name = Joined(call.args);
+				for (const Watch &watch : watches_)
+					if (watch.Name() == name)
+						return Result::Error("that is watched already");
+				if (watches_.size() == kMostWatches)
+					return Result::Error("no more than " + std::to_string(kMostWatches) + " at a time; 'warn stop' ends them");
+				WatchSettings settings;
+				std::optional<ToolSettings> tool;
+				if (const auto known = config.warnings.find(name); known != config.warnings.end()) {
+					settings = known->second;
+					if (!settings.tool.empty())
+						tool = config.tools.at(settings.tool);
+				} else if (name.find_first_of(". ") == std::string::npos)
+					return Result::Error("no warning '" + name + "' in camera.conf; 'warn' lists them");
+				else
+					settings.condition = name;
+				watches_.emplace_back(name, std::move(settings), std::move(tool));
+				return Result::Ok("'warn stop' ends it");
+			}
+
+			Outcome StopWarning(const Call &call) {
+				const std::string name = Joined(call.args);
+				const std::size_t before = watches_.size();
+				if (name.empty())
+					watches_.clear();
+				else
+					watches_.erase(std::remove_if(watches_.begin(), watches_.end(),
+					                              [&](const Watch &watch) { return watch.Name() == name; }),
+					               watches_.end());
+				if (watches_.size() == before)
+					return Result::Error(name.empty() ? "nothing is watched"
+					                                  : "'" + name + "' is not watched; 'warn' lists what is");
+				return Result::Ok();
+			}
+
 			Outcome Photo(Agent &agent, const Call &call, const std::string &name) const {
 				std::vector<std::string> args = call.args;
 				const auto picture = Newest(agent, args);
@@ -572,6 +690,11 @@ namespace bb {
 			double rate_ = 5, keep_free_ = 0;
 			PictureStore::Pointer looked_; // by the last `look`
 			std::string caption_;
+			std::shared_ptr<PictureStore> pictures_;
+			std::shared_ptr<Findings> findings_ = std::make_shared<Findings>();
+			std::vector<Watch> watches_;
+			std::string warning_; // as shown on the display
+			double warning_ends_ = 0;
 			std::shared_ptr<std::string> main_ = std::make_shared<std::string>();
 			std::shared_ptr<Slides> slides_ = std::make_shared<Slides>();
 		};
@@ -581,6 +704,13 @@ namespace bb {
 		std::vector<std::string> names;
 		for (const auto &[name, tool] : ReadCameraConfig(agent).tools)
 			names.push_back(tool.help.empty() ? name : name + " (" + tool.help + ")");
+		return names;
+	}
+
+	std::vector<std::string> WarningNames(const Agent &agent) {
+		std::vector<std::string> names;
+		for (const auto &[name, warning] : ReadCameraConfig(agent).warnings)
+			names.push_back(name + (warning.text.empty() ? "" : " (" + warning.text + ")"));
 		return names;
 	}
 

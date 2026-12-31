@@ -28,6 +28,8 @@ namespace bb::display {
 			command_ = status.activity.line;
 			command_since_ = now;
 		}
+		if (!first_ && status.warnings != 0 && status.warnings != status_.warnings)
+			warned_ = now;
 		first_ = false;
 		status_ = status;
 		return started;
@@ -35,6 +37,11 @@ namespace bb::display {
 
 	std::vector<std::string> Mood::Expressions(double now) const {
 		std::vector<std::string> expressions{"idle"};
+		if (warned_ && now - *warned_ < settings_.command_time)
+			if (const std::string *face = FindCommand(settings_.faces, "warning")) {
+				expressions.push_back(*face);
+				return expressions;
+			}
 		if (!status_.face.empty()) {
 			expressions.push_back(status_.face);
 			return expressions;
