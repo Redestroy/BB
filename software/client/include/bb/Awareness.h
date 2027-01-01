@@ -44,6 +44,12 @@ namespace bb {
 		std::vector<std::optional<double>> speech; // 1 where BB took it for speech
 	};
 
+	// A value at which BB warns.
+	struct Limit {
+		double value = 0;
+		std::string text; // such as "dark: < 10"
+	};
+
 	// One thing about the sensor, processor or field that was asked for.
 	struct Detail {
 		std::string name, value;
@@ -58,6 +64,7 @@ namespace bb {
 		// Of one sensor, its newest view: a JPEG file, the last sound, or its numbers, which are in `fields`.
 		std::string picture;
 		Wave wave;
+		std::vector<Limit> limits; // of one field, which is in `fields` with its past
 	};
 
 	const char *Name(SensorLine::State state);

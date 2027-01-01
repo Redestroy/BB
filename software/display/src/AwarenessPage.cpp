@@ -40,6 +40,22 @@ namespace bb::display {
 			return static_cast<int>(Characters(text).size());
 		}
 
+		// A line through the values from the left to the right. `row` gives the height of a value.
+		template <class Row>
+		void DrawLine(Image &image, const Rect &area, const std::vector<std::optional<double>> &values, const Row &row,
+		              Color color) {
+			std::optional<int> before;
+			for (int x = 0; x < area.width; ++x) {
+				const auto value = values[static_cast<std::size_t>(x) * values.size() / static_cast<std::size_t>(area.width)];
+				if (!value && !before)
+					continue;
+				const int y = value ? row(*value) : *before; // it is still the same until it is written again
+				const int top = std::min(y, before.value_or(y)), end = std::max(y, before.value_or(y)) + 2;
+				image.FillRect({area.x + x, top, 1, end - top}, color);
+				before = y;
+			}
+		}
+
 		// The last minute of a field: a line for a number, a bar for yes and no.
 		void DrawPast(Image &image, const Rect &area, const FieldLine &field, Color color) {
 			const auto &past = field.past;
@@ -65,17 +81,12 @@ namespace bb::display {
 			// A tenth of the value is the least that fills the height, so that noise does not look like a change.
 			const double size = std::max({*high - *low, 0.1 * std::max(std::abs(*low), std::abs(*high)), 1e-9});
 			const double bottom = (*low + *high - size) / 2;
-			std::optional<int> before;
-			for (int x = 0; x < area.width; ++x) {
-				const auto value = at(x);
-				if (!value && !before)
-					continue;
-				const int y = value ? area.y + static_cast<int>(std::lround((1 - (*value - bottom) / size) * (area.height - 2)))
-				                    : *before; // it is still the same until it is written again
-				const int top = std::min(y, before.value_or(y)), end = std::max(y, before.value_or(y)) + 2;
-				image.FillRect({area.x + x, top, 1, end - top}, color);
-				before = y;
-			}
+			DrawLine(
+			    image, area, past,
+			    [&](double value) {
+				    return area.y + static_cast<int>(std::lround((1 - (value - bottom) / size) * (area.height - 2)));
+			    },
+			    color);
 		}
 	} // namespace
 
@@ -363,6 +374,75 @@ namespace bb::display {
 		label(area.x + area.width - 3 * font.Width(), "now");
 	}
 
+	// The last minute of one field: a line with a scale and the limits of warnings, or a bar for yes and no.
+	void AwarenessPage::DrawGraph(Image &image, const Rect &area, const Settings &settings) const {
+		const Font &font = Font::Small();
+		const FieldLine &field = content_.fields[0];
+		const Color color = field.old ? settings.warning : settings.color, grid = Dim(Dim(Dim(settings.color)));
+		const auto label = [&](int x, int y, const std::string &text, Color in) {
+			image.DrawText({x, y}, text, font, in, settings.outline, 1);
+		};
+		Rect plot{area.x, area.y, area.width, area.height - font.Height() - 2};
+		const auto times = [&] {
+			label(plot.x, area.y + area.height - font.Height(), "-60 s", Dim(settings.text));
+			label(plot.x + plot.width - 3 * font.Width(), area.y + area.height - font.Height(), "now", Dim(settings.text));
+		};
+		if (field.kind == FieldLine::Kind::FLAG) {
+			DrawPast(image, plot, field, color);
+			times();
+			return;
+		}
+		std::optional<double> low, high;
+		const auto include = [&](double value) {
+			low = std::min(low.value_or(value), value);
+			high = std::max(high.value_or(value), value);
+		};
+		for (const auto &value : field.past)
+			if (value)
+				include(*value);
+		for (const Limit &limit : content_.limits)
+			include(limit.value);
+		if (!low)
+			return;
+		// From one round number to another, with steps of 1, 2 or 5 and no more lines than have room.
+		const double size = std::max({*high - *low, 0.1 * std::max(std::abs(*low), std::abs(*high)), 1e-6});
+		const int most = std::max(1, plot.height / (2 * font.Height()));
+		double step = std::pow(10, std::floor(std::log10(size / most)));
+		for (const double factor : {2.0, 2.5, 2.0}) { // 1, 2, 5, 10
+			if (std::floor(*low / step) + most >= std::ceil(*high / step))
+				break;
+			step *= factor;
+		}
+		const double bottom = std::floor(*low / step) * step;
+		const double top = std::max(std::ceil(*high / step), std::floor(*low / step) + 1) * step;
+		const int digits = std::clamp(static_cast<int>(-std::floor(std::log10(step) + 1e-9)), 0, 6);
+		const int width = std::max(Length(Decimal(bottom, digits)), Length(Decimal(top, digits))) + 1;
+		plot.x += width * font.Width();
+		plot.width -= width * font.Width();
+		plot.y += font.Height() / 2; // for half of the highest number
+		plot.height -= font.Height() / 2;
+		if (plot.width < 1)
+			return;
+		const auto at = [&](double value) {
+			return plot.y + static_cast<int>(std::lround((top - value) / (top - bottom) * (plot.height - 2)));
+		};
+		const int lines = static_cast<int>(std::lround((top - bottom) / step));
+		for (int i = 0; i <= lines; ++i) {
+			const double value = bottom + i * step;
+			image.FillRect({plot.x, at(value), plot.width, 1}, grid);
+			const std::string text = Decimal(std::abs(value) < step / 2 ? 0 : value, digits);
+			label(plot.x - (Length(text) + 1) * font.Width(), at(value) - font.Height() / 2, text, Dim(settings.text));
+		}
+		DrawLine(image, plot, field.past, at, color);
+		for (const Limit &limit : content_.limits) {
+			const int y = at(limit.value);
+			for (int x = 0; x < plot.width; x += 12)
+				image.FillRect({plot.x + x, y, std::min(6, plot.width - x), 2}, settings.warning);
+			label(plot.x + 8, y - font.Height() >= plot.y ? y - font.Height() : y + 3, "warn " + limit.text, settings.warning);
+		}
+		times();
+	}
+
 	void AwarenessPage::DrawDetails(Image &image, const Rect &page, const Settings &settings) {
 		const Font &font = Font::Small();
 		struct Line {
@@ -375,7 +455,8 @@ namespace bb::display {
 		int name_width = kNameWidth;
 		if (!content_.picture.empty()) {
 			const bool beside = page.width >= 60 * font.Width();
-			const Rect room{page.x, page.y, beside ? page.width * 9 / 16 : page.width, beside ? page.height - 6 : page.height / 2};
+			const Rect room{page.x, page.y, beside ? page.width * 9 / 16 : page.width,
+			                beside ? page.height - 6 : page.height / 2};
 			DrawPicture(image, room, settings);
 			if (beside) {
 				name_width = 9;
@@ -387,6 +468,7 @@ namespace bb::display {
 			DrawWave(image, {page.x, page.y, page.width, height}, settings);
 			area = {page.x, page.y + height + 4, page.width, page.height - height - 4};
 		}
+		const bool graph = view_ == View::WORLD && content_.fields.size() == 1;
 		std::vector<Line> lines;
 		std::string before;
 		for (const Detail &detail : content_.details) {
@@ -395,8 +477,15 @@ namespace bb::display {
 			for (const std::string &part : Wrap(detail.value, area.width / font.Width() - name_width))
 				lines.push_back({std::exchange(name, ""), part, detail.wrong, nullptr});
 		}
-		for (const FieldLine &number : content_.fields)
-			lines.push_back({number.path, number.value, false, &number});
+		if (graph) { // in the room that the details leave, but not too little
+			const bool flag = content_.fields[0].kind == FieldLine::Kind::FLAG;
+			const int room = page.height - static_cast<int>(lines.size()) * font.Height() - 6;
+			const int height = flag ? 3 * font.Height() : std::max(room, page.height * 2 / 5);
+			DrawGraph(image, {page.x, page.y, page.width, height}, settings);
+			area = {page.x, page.y + height + 6, page.width, page.height - height - 6};
+		} else
+			for (const FieldLine &number : content_.fields)
+				lines.push_back({number.path, number.value, false, &number});
 		const int rows = std::max(1, area.height / font.Height()), count = static_cast<int>(lines.size());
 		const int parts = std::max(1, (count + rows - 1) / rows);
 		parts_ = parts;

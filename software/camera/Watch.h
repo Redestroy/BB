@@ -10,12 +10,16 @@
 #include <mrs/task/Condition.h>
 
 #include "Tool.h"
+#include "bb/Agent.h"
 #include "bb/Camera.h"
 
 namespace bb {
 	// An MRS condition from the words of a person: FIELD, `not FIELD`, or FIELD <, <=, =, !=, >= or > NUMBER, joined by `and` or
 	// by `or`. Throws std::runtime_error.
 	MRS::Task::ConditionPtr ReadCondition(const std::string &text);
+
+	// The fields in such a condition, each with what it has to be.
+	std::vector<FieldWatch> FieldsIn(const std::string &condition, const std::string &name);
 
 	struct WatchSettings {
 		std::string condition; // for ReadCondition
@@ -62,6 +66,7 @@ namespace bb {
 		void RunTool(double t, const std::string &folder, const std::string &main, const PictureStore &pictures,
 		             Findings &findings);
 
+		const std::string &Condition() const { return settings_.condition; }
 		const std::string &Name() const { return name_; }
 		const std::string &Text() const { return settings_.text.empty() ? settings_.condition : settings_.text; }
 		// For people: the condition, whether it is true now, and how often it warned.

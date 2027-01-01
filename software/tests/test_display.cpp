@@ -683,6 +683,51 @@ TEST_CASE("the page of a sensor shows its newest view") {
 	CHECK(count([&](Color c) { return c == f.settings.color; }) > plain + 500);
 }
 
+TEST_CASE("the page of a field has a graph with the limits of warnings") {
+	UiFixture f;
+	f.status.activity = {1, "world light"};
+	f.ui->SetStatus(f.status, 1);
+	bb::Awareness a;
+	a.details = {{"value", "25 %"}, {"old", "after 3 s"}};
+	// The rows with more than `least` pixels of a colour.
+	const auto rows = [&](Color color, int least) {
+		f.ui->Answer("world raw light", bb::WriteAwareness(a), bb::Result::Ok());
+		f.ui->Draw(*f.display, 1);
+		std::vector<int> found;
+		for (int y = 40; y < 320; ++y) {
+			int count = 0;
+			for (int x = 0; x < 800; ++x)
+				count += f.display->Layer(1).Pixel(x, y) == color;
+			if (count > least)
+				found.push_back(y);
+		}
+		return found;
+	};
+	bb::FieldLine light;
+	light.kind = bb::FieldLine::Kind::NUMBER;
+	light.path = "light";
+	light.past.assign(600, 25);
+	a.fields = {light};
+	CHECK(rows(f.settings.color, 600).size() == 2); // a flat line
+	CHECK(rows(f.settings.warning, 200).empty());
+	a.limits = {{10, "dark: < 10"}};
+	const auto line = rows(f.settings.color, 600), limit = rows(f.settings.warning, 300);
+	REQUIRE(line.size() == 2);
+	REQUIRE(limit.size() == 2);
+	CHECK(limit[0] > line[0] + 50);                                 // it is lower
+	for (const double value : {0.0, -1e9, 1e9, 1e-7, 123456.789}) { // any number has a scale
+		a.fields[0].past.assign(600, value);
+		a.limits.clear();
+		CHECK(rows(f.settings.color, 500).size() == 2);
+	}
+	a.fields[0].past.assign(600, {});
+	CHECK(rows(f.settings.color, 200).empty());
+
+	a.fields[0].kind = bb::FieldLine::Kind::FLAG;
+	a.fields[0].past.assign(600, 1);
+	CHECK(rows(f.settings.color, 700).size() > 20); // yes all the time
+}
+
 TEST_CASE("the last minute of a field is drawn beside it") {
 	UiFixture f;
 	f.status.activity = {1, "world"};

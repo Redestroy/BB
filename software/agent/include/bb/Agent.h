@@ -1,6 +1,7 @@
 #pragma once
 // The BB agent: one background process that takes commands, runs tasks on the MRS head node and keeps the status.
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,14 @@
 #include "bb/TaskCommands.h"
 
 namespace bb {
+	// A part of a condition that BB watches, such as `camera.light < 10` for `warn dark`.
+	struct FieldWatch {
+		std::string field;
+		std::string condition; // what follows the field, such as "< 10"; empty for a field that has to be yes, or "no"
+		std::optional<double> limit;
+		std::string name; // of the warning
+	};
+
 	class Agent {
 	  public:
 		// Sets up and starts the modules on the device tree in <config_dir>/bb.mrsd. Throws when any of it fails.
@@ -27,6 +36,9 @@ namespace bb {
 		TaskCommands &StepCommands() { return task_commands_; }
 		// The live status record. Status.h says which module writes what.
 		Status &State() { return status_; }
+
+		// What `warn` watches now, for whoever shows the fields. The camera module writes it.
+		std::vector<FieldWatch> &Watched() { return watched_; }
 
 		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
 		// does not know the folder a command was typed in; those with "assets/" or "photos/" in front, at the
@@ -46,6 +58,7 @@ namespace bb {
 	  private:
 		std::string config_dir_, assets_dir_, photos_dir_;
 		Status status_;
+		std::vector<FieldWatch> watched_;
 		CommandRegistry commands_;
 		HeadNode head_;
 		std::vector<std::unique_ptr<Module>> modules_;

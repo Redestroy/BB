@@ -61,6 +61,8 @@ namespace bb {
 		}
 		for (const Detail &d : a.details)
 			lines.push_back(Row("detail").Add(d.name).Add(d.value).Add(d.wrong));
+		for (const Limit &l : a.limits)
+			lines.push_back(Row("limit").Add(l.value).Add(l.text));
 		if (!a.wave.levels.empty()) {
 			lines.push_back(Row("wave").Add(a.wave.seconds));
 			lines.push_back(Values("levels", a.wave.levels));
@@ -116,6 +118,9 @@ namespace bb {
 				a.fields.push_back(std::move(field));
 			} else if (f.Key() == "past" && !a.fields.empty()) {
 				a.fields.back().past = ReadValues(f);
+			} else if (f.Key() == "limit") {
+				const double value = f.Number().value_or(0);
+				a.limits.push_back({value, f.Text()});
 			} else if (f.Key() == "wave") {
 				a.wave.seconds = f.Number().value_or(0);
 			} else if (f.Key() == "levels") {
