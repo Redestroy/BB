@@ -12,6 +12,14 @@ Each of the three commands also opens a page on [BB's display](../display/README
 
 Orange marks what is wrong: a sensor that fails, or a field that is too old. Beside each field is its last minute, as a line for a number and as a bar for yes and no. `sensors NAME`, `processors NAME` and `world FIELD` open the page of one.
 
+The page of a sensor shows its newest view, twice a second:
+
+- **A camera:** the picture.
+- **A microphone:** how loud the last 10 seconds were, with a bar below where BB heard speech. The height is in decibels, so that a quiet voice can be seen too: nothing is -72 dB or less, and the full height is as loud as the microphone can tell.
+- **Any other sensor:** its numbers with their names and last minute.
+
+Pictures and sound do not leave BB this way: `sensors raw NAME` leaves them out for a command from the network.
+
 ## Sensors
 
 ```sh

@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include "bb/Agent.h"
 #include "bb/Audio.h"
 #include "bb/Awareness.h"
+#include "bb/Camera.h"
 #include "bb/Modules.h"
 
 namespace {
@@ -269,4 +271,59 @@ TEST_CASE("the same for the display") {
 	REQUIRE(cue.details.size() == 2);
 	CHECK(cue.details[0].value == "not known yet");
 	CHECK_FALSE(f.Run("world raw nose").ok);
+}
+
+TEST_CASE("the newest view of one sensor for the display") {
+	Fixture f;
+	f.Hear(0.5, 3000);
+	CHECK(f.Run("sensors raw virtual_microphone").ok);
+	const bb::Awareness ear = bb::ReadAwareness(f.lines);
+	CHECK(ear.wave.seconds == 10);
+	REQUIRE(ear.wave.levels.size() == 400);
+	CHECK_FALSE(ear.wave.levels[300].has_value());
+	REQUIRE(ear.wave.levels[390].has_value());
+	CHECK(*ear.wave.levels[390] == doctest::Approx(20 * std::log10(3000 / 32768.0)).epsilon(0.02));
+	CHECK(ear.wave.speech.size() == 400);
+	CHECK(f.Line("sound").empty()); // those lines are for people
+	CHECK(f.Run("sensors virtual_microphone").ok);
+	CHECK(f.Line("sound") == "sound 16000 samples/s");
+
+	bb::Picture picture;
+	picture.camera = "virtual_camera";
+	picture.width = 4;
+	picture.height = 2;
+	picture.data = std::string("\xFF\xD8 not really \0 one", 20);
+	f.agent->Head().Controller().InjectViews({bb::ToView(picture)});
+	f.agent->Tick();
+	CHECK(f.Run("sensors raw virtual_camera").ok);
+	const bb::Awareness eye = bb::ReadAwareness(f.lines);
+	CHECK(eye.picture == picture.data);
+	CHECK(std::any_of(eye.details.begin(), eye.details.end(),
+	                  [](const bb::Detail &d) { return d.name == "picture" && d.value == "4x2, 1 KB"; }));
+
+	// Neither leaves BB over the network.
+	for (const std::string name : {"virtual_camera", "virtual_microphone"}) {
+		bb::Request request{"sensors raw " + name, bb::Source::NETWORK};
+		request.network = request.read_only = true;
+		f.lines.clear();
+		std::optional<bb::Result> result;
+		f.agent->Runner().Run(
+		    request, [&f](const std::string &text) { f.lines.push_back(text); }, [&result](const bb::Result &r) { result = r; });
+		REQUIRE(result);
+		CHECK(result->ok);
+		const bb::Awareness far = bb::ReadAwareness(f.lines);
+		CHECK_FALSE(far.details.empty());
+		CHECK(far.picture.empty());
+		CHECK(far.wave.levels.empty());
+	}
+}
+
+TEST_CASE("the numbers of a view have names and a past") {
+	bb::ViewRecord record;
+	for (int i = 0; i < 100; ++i)
+		record.Add(kView, i, {});
+	CHECK(record.Past().size() == 61);
+	CHECK(record.Past().front().t == 39);
+	CHECK(bb::ValueNames("V_BAT").at(1) == "remaining");
+	CHECK(bb::ValueNames("V_TMP").empty());
 }

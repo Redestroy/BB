@@ -5,7 +5,9 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include <utility>
 
+#include "bb/Jpeg.h"
 #include "bb/Text.h"
 
 namespace bb::display {
@@ -107,7 +109,10 @@ namespace bb::display {
 		answered_ = true;
 		lines_ = lines;
 		result_ = result;
-		content_ = ReadAwareness(lines);
+		Awareness content = ReadAwareness(lines);
+		if (content.picture != content_.picture)
+			picture_room_ = {}; // unpack it again
+		content_ = std::move(content);
 		return true;
 	}
 
@@ -228,7 +233,10 @@ namespace bb::display {
 			DrawList(image, inside, settings);
 		else
 			DrawDetails(image, inside, settings);
-		const std::string keys = std::string(list ? "PgUp PgDn choose   Enter opens   " : "") + "Esc back   End face";
+		const std::string keys = std::string(list         ? "PgUp PgDn choose   Enter opens   "
+		                                     : parts_ > 1 ? "PgUp PgDn more   "
+		                                                  : "") +
+		                         "Esc back   End face";
 		image.DrawText({area.x, area.y + area.height - font.Height()}, Shorten(keys, columns), font, Dim(settings.color),
 		               settings.outline, 1);
 	}
@@ -310,30 +318,98 @@ namespace bb::display {
 		}
 	}
 
-	void AwarenessPage::DrawDetails(Image &image, const Rect &area, const Settings &settings) {
+	void AwarenessPage::DrawPicture(Image &image, const Rect &area, const Settings &settings) {
+		if (const Size room{area.width, area.height}; room != picture_room_) {
+			picture_room_ = room;
+			picture_ = {};
+			try {
+				const ColorImage from = ReadColor(content_.picture, area.width, area.height);
+				picture_ = Image(from.width, from.height);
+				std::copy(from.pixels.begin(), from.pixels.end(), picture_.Row(0));
+			} catch (const std::exception &) {
+			}
+		}
+		if (picture_.Width() == 0)
+			image.DrawText({area.x, area.y}, "the picture is damaged", Font::Small(), settings.warning, settings.outline, 1);
+		image.Draw({area.x + (area.width - picture_.Width()) / 2, area.y}, picture_);
+	}
+
+	// Loudness on both sides of a middle line, from kQuiet dB to 0, so that also a quiet voice can be seen. Speech is a bar
+	// below.
+	void AwarenessPage::DrawWave(Image &image, const Rect &area, const Settings &settings) const {
+		constexpr double kQuiet = -72;
+		const Font &font = Font::Small();
+		const Wave &wave = content_.wave;
+		const int bar = 10, labels = area.y + area.height - font.Height();
+		const int height = (area.height - font.Height() - bar - 6) / 2, middle = area.y + height;
+		const auto at = [&](const std::vector<std::optional<double>> &values, int x) {
+			return values[static_cast<std::size_t>(x) * values.size() / static_cast<std::size_t>(area.width)];
+		};
+		const Rect below{area.x, labels - bar - 2, area.width, bar};
+		image.FillRect({below.x, below.y + bar - 2, below.width, 2}, Dim(Dim(settings.color)));
+		for (int x = 0; x < area.width; ++x) {
+			if (const auto level = at(wave.levels, x)) {
+				const int size = static_cast<int>(std::clamp(1 - *level / kQuiet, 0.0, 1.0) * (height - 1));
+				image.FillRect({area.x + x, middle - size, 1, 2 * size + 1}, settings.color);
+			}
+			if (!wave.speech.empty() && at(wave.speech, x).value_or(0) > 0)
+				image.FillRect({below.x + x, below.y, 1, bar}, settings.color);
+		}
+		const auto label = [&](int x, const std::string &text) {
+			image.DrawText({x, labels}, text, font, Dim(settings.text), settings.outline, 1);
+		};
+		label(area.x, "-" + Decimal(wave.seconds, 0) + " s");
+		label(area.x + (area.width - 6 * font.Width()) / 2, "speech");
+		label(area.x + area.width - 3 * font.Width(), "now");
+	}
+
+	void AwarenessPage::DrawDetails(Image &image, const Rect &page, const Settings &settings) {
 		const Font &font = Font::Small();
 		struct Line {
 			std::string name, value;
-			bool wrong;
+			bool wrong = false;
+			const FieldLine *number = nullptr;
 		};
+		// The newest view, and the details beside or below it.
+		Rect area = page;
+		int name_width = kNameWidth;
+		if (!content_.picture.empty()) {
+			const bool beside = page.width >= 60 * font.Width();
+			const Rect room{page.x, page.y, beside ? page.width * 9 / 16 : page.width, beside ? page.height - 6 : page.height / 2};
+			DrawPicture(image, room, settings);
+			if (beside) {
+				name_width = 9;
+				area = {page.x + room.width + font.Width(), page.y, page.width - room.width - font.Width(), page.height};
+			} else
+				area = {page.x, page.y + picture_.Height() + 6, page.width, page.height - picture_.Height() - 6};
+		} else if (!content_.wave.levels.empty()) {
+			const int height = page.height / 2 - font.Height();
+			DrawWave(image, {page.x, page.y, page.width, height}, settings);
+			area = {page.x, page.y + height + 4, page.width, page.height - height - 4};
+		}
 		std::vector<Line> lines;
 		std::string before;
 		for (const Detail &detail : content_.details) {
 			std::string name = detail.name == before ? "" : detail.name;
 			before = detail.name;
-			for (const std::string &part : Wrap(detail.value, area.width / font.Width() - kNameWidth))
-				lines.push_back({std::exchange(name, ""), part, detail.wrong});
+			for (const std::string &part : Wrap(detail.value, area.width / font.Width() - name_width))
+				lines.push_back({std::exchange(name, ""), part, detail.wrong, nullptr});
 		}
+		for (const FieldLine &number : content_.fields)
+			lines.push_back({number.path, number.value, false, &number});
 		const int rows = std::max(1, area.height / font.Height()), count = static_cast<int>(lines.size());
 		const int parts = std::max(1, (count + rows - 1) / rows);
+		parts_ = parts;
 		part_ = std::min(part_, parts - 1);
-		DrawTitle(image, {area.x, area.y - font.Height() - 8, area.width, font.Height()}, settings, part_, parts);
+		DrawTitle(image, {page.x, page.y - font.Height() - 8, page.width, font.Height()}, settings, part_, parts);
 		int y = area.y;
 		for (int i = part_ * rows; i < std::min(count, (part_ + 1) * rows); ++i, y += font.Height()) {
 			const Line &line = lines[static_cast<std::size_t>(i)];
 			image.DrawText({area.x, y}, line.name, font, Dim(settings.text), settings.outline, 1);
-			image.DrawText({area.x + kNameWidth * font.Width(), y}, line.value, font,
+			image.DrawText({area.x + name_width * font.Width(), y}, line.value, font,
 			               line.wrong ? settings.warning : settings.text, settings.outline, 1);
+			if (const int left = (name_width + 14) * font.Width(); line.number && left < area.width)
+				DrawPast(image, {area.x + left, y + 3, area.width - left, font.Height() - 6}, *line.number, settings.color);
 		}
 	}
 } // namespace bb::display

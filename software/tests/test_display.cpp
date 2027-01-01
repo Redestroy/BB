@@ -371,6 +371,22 @@ TEST_CASE("a line is edited and recalled") {
 }
 
 namespace {
+	std::string Jpeg(int width, int height, unsigned char red) {
+		std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * 3));
+		for (std::size_t i = 0; i < pixels.size(); i += 3)
+			pixels[i] = red;
+		tjhandle handle = tj3Init(TJINIT_COMPRESS);
+		tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_420);
+		tj3Set(handle, TJPARAM_QUALITY, 95);
+		unsigned char *data = nullptr;
+		std::size_t size = 0;
+		REQUIRE(tj3Compress8(handle, pixels.data(), width, 0, height, TJPF_RGB, &data, &size) == 0);
+		std::string text(reinterpret_cast<char *>(data), size);
+		tj3Free(data);
+		tj3Destroy(handle);
+		return text;
+	}
+
 	struct UiFixture {
 		Settings settings;
 		Sent sent;
@@ -611,6 +627,62 @@ TEST_CASE("pages show what BB is aware of, and lie on each other") {
 	CHECK(f.ui->Query(6) == "processors raw P39");
 }
 
+TEST_CASE("the page of a sensor shows its newest view") {
+	UiFixture f;
+	f.status.activity = {1, "sensors eye"};
+	f.ui->SetStatus(f.status, 1);
+	const auto answer = [&](const bb::Awareness &a) {
+		f.ui->Answer("sensors raw eye", bb::WriteAwareness(a), bb::Result::Ok("0.1 s ago"));
+		f.ui->Draw(*f.display, 1);
+	};
+	const auto count = [&](auto &&test) {
+		int pixels = 0;
+		for (int y = 36; y < 320; ++y)
+			for (int x = 0; x < 800; ++x)
+				pixels += test(f.display->Layer(1).Pixel(x, y));
+		return pixels;
+	};
+	bb::Awareness a;
+	a.details = {{"state", "works"}};
+	a.picture = Jpeg(640, 480, 250);
+	answer(a);
+	const auto red = [](Color c) { return (c >> 16 & 0xFF) > 240 && (c & 0xFFFF) < 0x1010; };
+	CHECK(count(red) > 300 * 220);
+	a.picture = Jpeg(640, 480, 100);
+	answer(a);
+	CHECK(count(red) == 0);
+	CHECK(count([](Color c) { return (c >> 16 & 0xFF) > 90 && (c & 0xFFFF) < 0x1010; }) > 300 * 220);
+	a.picture = "damaged";
+	answer(a);
+	CHECK(count([&](Color c) { return c == f.settings.warning; }) > 100);
+
+	// A louder sound is a higher wave, and no sound is none.
+	a.picture.clear();
+	const auto wave = [&](std::optional<double> level) {
+		a.wave.seconds = 10;
+		a.wave.levels.assign(400, level);
+		a.wave.speech.assign(400, 0);
+		answer(a);
+		return count([&](Color c) { return c == f.settings.color; });
+	};
+	const int none = wave({}), quiet = wave(-60), loud = wave(-10);
+	CHECK(none < 1000);
+	CHECK(quiet > none + 784 * 3);
+	CHECK(loud > 3 * quiet);
+
+	a.wave = {};
+	bb::FieldLine number;
+	number.path = "voltage";
+	number.value = "12.1";
+	number.kind = bb::FieldLine::Kind::NUMBER;
+	a.fields = {number};
+	answer(a);
+	const int plain = count([&](Color c) { return c == f.settings.color; });
+	a.fields[0].past.assign(120, 12.1);
+	answer(a);
+	CHECK(count([&](Color c) { return c == f.settings.color; }) > plain + 500);
+}
+
 TEST_CASE("the last minute of a field is drawn beside it") {
 	UiFixture f;
 	f.status.activity = {1, "world"};
@@ -645,31 +717,16 @@ TEST_CASE("the last minute of a field is drawn beside it") {
 }
 
 TEST_CASE("a picture takes the place of the face") {
-	const auto jpeg = [](int width, int height, unsigned char red) {
-		std::vector<unsigned char> pixels(static_cast<std::size_t>(width * height * 3));
-		for (std::size_t i = 0; i < pixels.size(); i += 3)
-			pixels[i] = red;
-		tjhandle handle = tj3Init(TJINIT_COMPRESS);
-		tj3Set(handle, TJPARAM_SUBSAMP, TJSAMP_420);
-		tj3Set(handle, TJPARAM_QUALITY, 95);
-		unsigned char *data = nullptr;
-		std::size_t size = 0;
-		REQUIRE(tj3Compress8(handle, pixels.data(), width, 0, height, TJPF_RGB, &data, &size) == 0);
-		std::string text(reinterpret_cast<char *>(data), size);
-		tj3Free(data);
-		tj3Destroy(handle);
-		return text;
-	};
 	UiFixture f;
 	f.Areas(1);
-	f.ui->ShowPicture({"eye  12:00:00", jpeg(640, 480, 250)}, 2);
+	f.ui->ShowPicture({"eye  12:00:00", Jpeg(640, 480, 250)}, 2);
 	CHECK(f.ui->ShownView(2) == View::PICTURE);
 	CHECK(f.Areas(2)[0] > 440 * 320);
 	const Color middle = f.display->Layer(0).Pixel(400, 170);
 	CHECK((middle >> 16 & 0xFF) > 240); // red, so the colours are in the right order
 	CHECK((middle & 0xFFFF) < 0x1010);
 	CHECK(f.Areas(2)[1] < 3 * 450); // it ends above the subtitles
-	f.ui->ShowPicture({"eye  12:00:01", jpeg(640, 480, 100)}, 3);
+	f.ui->ShowPicture({"eye  12:00:01", Jpeg(640, 480, 100)}, 3);
 	f.Areas(3);
 	CHECK((f.display->Layer(0).Pixel(400, 170) >> 16 & 0xFF) < 110);
 
@@ -677,7 +734,7 @@ TEST_CASE("a picture takes the place of the face") {
 	f.Areas(4);
 	CHECK(f.ui->ShownView(4) == View::FACE);
 	CHECK((f.display->Layer(0).Pixel(400, 170) & 0xFFFFFF) != 0x640000);
-	f.ui->ShowPicture({"eye", jpeg(64, 48, 100)}, 5);
+	f.ui->ShowPicture({"eye", Jpeg(64, 48, 100)}, 5);
 	f.status.activity = {9, "emote"};
 	f.ui->SetStatus(f.status, 6);
 	CHECK(f.ui->ShownView(6) == View::FACE);

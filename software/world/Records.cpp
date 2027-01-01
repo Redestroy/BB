@@ -11,6 +11,8 @@ namespace bb {
 		constexpr double kLate = 3;           // s
 		constexpr double kStuck = 5;          // s
 		constexpr std::size_t kMostValues = 16;
+		constexpr double kPast = 60;              // s of numbers that are kept, but no more than
+		constexpr std::size_t kMostPast = 1200;   // views
 		constexpr std::size_t kMostChanges = 512; // of a field
 
 		// The usual time between two views.
@@ -37,6 +39,36 @@ namespace bb {
 		values_.clear();
 		if (view.values.size() <= kMostValues)
 			values_ = view.values;
+		if (!values_.empty())
+			past_.push_back({t, values_});
+		while (!past_.empty() && (past_.size() > kMostPast || past_.front().t < t - kPast))
+			past_.pop_front();
+	}
+
+	const std::vector<std::string> &ValueNames(const std::string &code) {
+		static const std::map<std::string, std::vector<std::string>> names{
+		    {"V_GEO", {"lat", "lon", "alt_amsl"}},
+		    {"V_POS3", {"x", "y", "z"}},
+		    {"V_VEL3", {"vx", "vy", "vz"}},
+		    {"V_ATT", {"roll", "pitch", "yaw"}},
+		    {"V_RATE", {"p", "q", "r"}},
+		    {"V_ACC", {"ax", "ay", "az"}},
+		    {"V_BARO", {"alt_amsl"}},
+		    {"V_MAG", {"heading"}},
+		    {"V_RNG", {"range"}},
+		    {"V_BAT", {"voltage", "remaining", "energy_wh"}},
+		    {"V_PEER", {"robot", "x", "y", "z", "vx", "vy", "vz", "battery"}},
+		    {"V_REL3", {"robot", "dx", "dy", "dz"}},
+		    {"V_DET", {"x", "y", "z", "confidence"}},
+		    {"V_PAY", {"package"}},
+		    {"V_TAG", {"package", "x", "y", "z", "area", "mass"}},
+		    {"V_SLG", {"load", "length", "open"}},
+		    {"V_FLD", {"value"}},
+		    {"V_P2", {"x", "y", "yaw"}},
+		};
+		static const std::vector<std::string> none;
+		const auto found = names.find(code);
+		return found == names.end() ? none : found->second;
 	}
 
 	std::optional<double> ViewRecord::Rate() const {
