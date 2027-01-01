@@ -75,6 +75,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
+| [`Awareness.h`](client/include/bb/Awareness.h) | What the pages of `sensors`, `processors` and `world` show |
 | [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
 | [`KeyFile.h`](client/include/bb/KeyFile.h) | Reading a file with a service's key |
 | [`Protocol.h`](client/include/bb/Protocol.h) | The text that goes over the socket |

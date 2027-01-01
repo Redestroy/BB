@@ -2,6 +2,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include "bb/Awareness.h"
 #include "bb/Status.h"
 #include "bb/Text.h"
 
@@ -88,4 +89,28 @@ TEST_CASE("a status from another version still reads") {
 	CHECK(s.state == bb::AgentState::IDLE);
 	REQUIRE(s.devices.size() == 1);
 	CHECK(s.devices[0].available);
+}
+
+TEST_CASE("what BB is aware of goes over the socket unchanged") {
+	bb::Awareness a;
+	a.sensors = {{bb::SensorLine::State::FAILS, "eye", "USB\t1-2", "V_IMG", 4.5, {}, "late"}};
+	a.processors = {{"Scene", true, "V_IMG", "camera", 0.1, 0.0048, ""}};
+	bb::FieldLine field;
+	field.kind = bb::FieldLine::Kind::FLAG;
+	field.path = "camera.motion";
+	field.value = "yes";
+	field.old = true;
+	field.past = {{}, 0, 1, {}};
+	a.fields = {field};
+	a.details = {{"state", "fails", true}};
+	const std::vector<std::string> lines = bb::WriteAwareness(a);
+	CHECK(bb::WriteAwareness(bb::ReadAwareness(lines)) == lines);
+	const bb::Awareness back = bb::ReadAwareness(lines);
+	CHECK(back.sensors.at(0).port == "USB\t1-2");
+	CHECK(back.sensors[0].state == bb::SensorLine::State::FAILS);
+	CHECK_FALSE(back.sensors[0].age.has_value());
+	CHECK(back.processors.at(0).seconds == doctest::Approx(0.0048));
+	CHECK(back.fields.at(0).past == field.past);
+	CHECK(back.details.at(0).wrong);
+	CHECK(bb::ReadAwareness({"", "past\t1", "news\tx", "sensor"}).sensors.size() == 1);
 }

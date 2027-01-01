@@ -14,7 +14,7 @@ bb-display --screen 'file /tmp/bb.ppm 800x480'    # or into a picture file
 
 From top to bottom:
 
-1. **The face**, or the device tree after `tree`, the task after `task list` and a picture after [`look`](../camera/README.md#look-and-photo). These stay until Esc, `exit`, the command `emote` or a restart of the program.
+1. **The face**, or a view in its place: the device tree after `tree`, the task after `task list`, a picture after [`look`](../camera/README.md#look-and-photo), and the [pages](../world/README.md#on-the-display) after `sensors`, `processors` and `world`. Views lie on each other. Esc goes back to the one before; End, `exit`, the command `emote` or a restart of the program give the face back.
 2. **Subtitles**: the text of `show`, and the output of a typed command. Long texts go by in pages.
 3. **The line that is typed**, or "no keyboard".
 4. **The last typed command** and its result.
@@ -24,7 +24,10 @@ From top to bottom:
 | Enter | Runs the line. `cli` opens the command line mode |
 | Up, Down | The lines typed before |
 | F1 | [Listens](../voice/README.md), the same as `listen`. What is being typed stays |
-| Esc | Gives the face back, and clears the line and the subtitles of a command |
+| Page Up, Page Down | On a page with a list: choose a line |
+| Enter, with nothing typed | On a page with a list: opens the chosen line |
+| Esc | Goes back one view, and clears the line and the subtitles of a command |
+| End | Goes straight to the face, also from the command line mode. In a line that is being typed, goes to its end |
 | Ctrl-C | Cancels the typed command that still runs |
 | Ctrl-Q | Ends the program |
 
@@ -45,7 +48,7 @@ An expression sets some parts of the face, such as the mouth or the pupils. An e
 
 A command keeps its expression until it ends, and for at least 3 seconds. `emote FACE` shows one expression whatever BB does, and `emote` alone goes back to this table.
 
-- `emote` also leaves the views of the tree, the task and a picture.
+- `emote` also leaves all views.
 - [`display.conf`](../config/display.conf) has the table, the limits and times, the colours, and the size and direction of the picture. `turn` rotates it. Settings for one screen go in `display.local.conf`.
 - [`face.txt`](../config/face.txt) has the pictures and animations, made of ellipses, lines and curves, with hard edges and in any size. A new expression there works in `emote` and `display.conf` at once; the display reads both files when it starts.
 
@@ -64,6 +67,7 @@ Ui, Face  --draw-->  PixelDisplay: layers -> frame -> resized  -->  ScreenPort: 
 | `src/Mood` | From the status record to expressions |
 | `src/Face` | From expressions to a picture |
 | `src/Ui` | What goes where, and what keys do |
+| `src/AwarenessPage` | The pages of `sensors`, `processors` and `world` |
 | `src/AgentLink` | The connections to the agent |
 
 The drawing parts, `bb_draw`, know nothing about BB or MRS, so a display node in the agent can use them too. **A new kind of screen** needs only a class derived from `ScreenPort` and a name for it in `OpenScreen`.

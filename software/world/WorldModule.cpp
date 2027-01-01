@@ -10,6 +10,7 @@
 #include "Records.h"
 #include "bb/Agent.h"
 #include "bb/Audio.h"
+#include "bb/Awareness.h"
 #include "bb/Camera.h"
 #include "bb/Modules.h"
 #include "bb/Text.h"
@@ -24,6 +25,7 @@ namespace bb {
 
 		constexpr double kStart = 10;  // s that a sensor may take until its first view
 		constexpr double kMinute = 60; // s of the past that are shown
+		constexpr int kParts = 120;    // of that minute, for a graph
 
 		std::string Decimal(double value, int digits) {
 			std::ostringstream text;
@@ -104,25 +106,50 @@ namespace bb {
 		}
 
 		struct SensorInfo {
-			enum class State { WORKS, FAILS, WAITS } state = State::WAITS;
-			std::string name;
-			std::string note; // why it does not work or gives nothing
+			SensorLine line;
 			std::vector<std::string> codes;
 			std::vector<const ViewRecord *> records; // of these codes; null where no view came yet
 		};
+
+		// The answer to a command: for people, or for programs when `raw`.
+		Result Answer(const Call &call, bool raw, const Awareness &awareness, const std::vector<std::vector<std::string>> &rows,
+		              const std::string &message = {}) {
+			if (!raw)
+				PrintTable(rows, call.print);
+			else
+				for (const std::string &line : WriteAwareness(awareness))
+					call.print(line);
+			return Result::Ok(message);
+		}
+
+		Result Answer(const Call &call, bool raw, const std::vector<Detail> &details) {
+			std::vector<std::vector<std::string>> rows;
+			for (const Detail &detail : details)
+				rows.push_back({detail.name, detail.value});
+			Awareness awareness;
+			awareness.details = details;
+			return Answer(call, raw, awareness, rows);
+		}
 
 		class WorldModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
 				agent.Head().SetViewListener(
 				    [this](const View &view, double t) { views_[{view.source, view.code}].Add(view, t, PrintOf(view)); });
-				agent.Commands().Add({"sensors", "[NAME]", "lists the sensors and whether they work, or tells more about one",
-				                      [this, &agent](const Call &call) { return Sensors(agent, call); }, true});
-				agent.Commands().Add({"processors", "", "lists what turns the views of the sensors into world fields",
-				                      [&agent](const Call &call) { return Processors(agent, call); }, true});
-				agent.Commands().Add({"world", "[FIELD]",
-				                      "lists the world fields, which tasks and 'warn' can use, or tells more about one",
-				                      [this, &agent](const Call &call) { return World(agent, call); }, true});
+				const auto add = [&agent](const std::string &name, const std::string &usage, const std::string &help, auto run) {
+					agent.Commands().Add({name, usage, help, [run](const Call &call) { return run(call, false); }, true});
+					Command raw{name + " raw", usage, "the same for programs, such as the display",
+					            [run](const Call &call) { return run(call, true); }, true};
+					raw.quiet = true;
+					agent.Commands().Add(std::move(raw));
+				};
+				add("sensors", "[NAME]", "lists the sensors and whether they work, or tells more about one",
+				    [this, &agent](const Call &call, bool raw) { return Sensors(agent, call, raw); });
+				add("processors", "[NAME]",
+				    "lists what turns the views of the sensors into world fields, or tells more about one",
+				    [&agent](const Call &call, bool raw) { return Processors(agent, call, raw); });
+				add("world", "[FIELD]", "lists the world fields, which tasks and 'warn' can use, or tells more about one",
+				    [this, &agent](const Call &call, bool raw) { return World(agent, call, raw); });
 			}
 
 			void OnHeadRebuilt(Agent &agent) override {
@@ -145,58 +172,64 @@ namespace bb {
 							info.codes.push_back(capability.code), ++givers[capability.code];
 					if (info.codes.empty() && node->Kind() != MRS::Device::NodeKind::Sensor)
 						continue;
-					info.name = node->LocalName();
+					info.line.name = node->LocalName();
+					info.line.port = Port(agent, info.line.name);
+					info.line.views = Join(info.codes, " ");
 					sensors.push_back(std::move(info));
 				}
 				auto sensor = sensors.begin();
 				for (const DeviceNode *node : agent.Head().Robot().tree.Nodes())
-					if (sensor != sensors.end() && node->LocalName() == sensor->name)
+					if (sensor != sensors.end() && node->LocalName() == sensor->line.name)
 						Judge(*node, givers, now, *sensor++);
 				return sensors;
 			}
 
 			void Judge(const DeviceNode &node, const std::map<std::string, int> &givers, double now, SensorInfo &info) const {
-				using State = SensorInfo::State;
+				using State = SensorLine::State;
+				const ViewRecord *newest = nullptr;
 				for (const std::string &code : info.codes) {
-					auto found = views_.find({info.name, code});
+					auto found = views_.find({info.line.name, code});
 					// Most sensors of MRS do not put their name on a view. That does not matter when no other gives such views.
 					if (found == views_.end() && givers.at(code) == 1)
 						found = views_.find({"", code});
 					info.records.push_back(found == views_.end() ? nullptr : &found->second);
+					if (found != views_.end() && (!newest || found->second.Last() > newest->Last()))
+						newest = &found->second;
 				}
+				if (newest)
+					info.line.age = now - newest->Last();
 				const auto *own = dynamic_cast<const SensorState *>(&node);
 				const auto fail = [&info](const std::string &why) {
-					info.state = State::FAILS;
-					info.note = why;
+					info.line.state = State::FAILS;
+					info.line.note = why;
 				};
 				if (!node.Available())
 					return fail(node.GetParams().Has("address") ? "nothing connected" : node.FaultReason());
 				if (own && !own->Unused().empty()) {
-					info.note = own->Unused();
+					info.line.note = own->Unused();
 					return;
 				}
 				if (own && !own->Problem().empty())
 					return fail(own->Problem());
 				if (info.codes.empty()) {
-					info.note = "BB reads nothing from it yet";
+					info.line.note = "BB reads nothing from it yet";
 					return;
 				}
-				bool any = false;
 				for (const ViewRecord *record : info.records) {
 					if (!record)
 						continue;
-					any = true;
 					if (record->Late(now))
 						return fail("late: it gave views regularly, and has stopped");
 					if (const auto since = record->StuckSince(now))
 						return fail("stuck: nothing in its views has changed for " + Decimal(now - *since, 0) + " s");
 				}
-				if (!any && now - built_ > kStart)
+				if (!newest && now - built_ > kStart)
 					return fail("it has given no view yet");
-				if (any)
-					info.state = State::WORKS;
-				else
-					info.note = "starts";
+				if (newest) {
+					info.line.state = State::WORKS;
+					info.line.rate = newest->Rate();
+				} else
+					info.line.note = "starts";
 			}
 
 			static std::string Port(Agent &agent, const std::string &name) {
@@ -206,56 +239,51 @@ namespace bb {
 				return "";
 			}
 
-			static const char *Name(SensorInfo::State state) {
-				return state == SensorInfo::State::WORKS ? "works" : state == SensorInfo::State::FAILS ? "fails" : "waits";
-			}
-
-			static std::string Rate(const ViewRecord *record) {
-				const auto rate = record ? record->Rate() : std::nullopt;
+			static std::string Rate(const std::optional<double> &rate) {
 				return rate ? Decimal(*rate, *rate < 10 ? 1 : 0) + "/s" : "-";
 			}
 
-			static std::string Last(const ViewRecord *record, double now) { return record ? Ago(now - record->Last()) : "never"; }
+			static std::string Last(const std::optional<double> &age) { return age ? Ago(*age) : "never"; }
 
-			Outcome Sensors(Agent &agent, const Call &call) const {
+			Outcome Sensors(Agent &agent, const Call &call, bool raw) const {
 				if (call.args.size() > 1)
 					return Result::Error("usage: sensors [NAME]");
-				const double now = agent.Head().Platform().Time();
 				const std::vector<SensorInfo> sensors = FindSensors(agent);
 				if (!call.args.empty()) {
 					for (const SensorInfo &sensor : sensors)
-						if (sensor.name == call.args[0])
-							return Sensor(agent, call, sensor, sensors);
+						if (sensor.line.name == call.args[0])
+							return Answer(call, raw, Sensor(agent, sensor, sensors));
 					return Result::Error("no sensor '" + call.args[0] + "'; 'sensors' lists them");
 				}
+				Awareness awareness;
 				std::vector<std::vector<std::string>> rows;
-				std::map<SensorInfo::State, int> count;
+				std::map<SensorLine::State, int> count;
 				for (const SensorInfo &sensor : sensors) {
-					++count[sensor.state];
-					const ViewRecord *newest = nullptr;
-					for (const ViewRecord *record : sensor.records)
-						if (record && (!newest || record->Last() > newest->Last()))
-							newest = record;
-					rows.push_back({sensor.name, Name(sensor.state), sensor.codes.empty() ? "-" : Join(sensor.codes, " "),
-					                Rate(sensor.state == SensorInfo::State::WORKS ? newest : nullptr), Last(newest, now),
-					                sensor.note});
+					const SensorLine &s = sensor.line;
+					++count[s.state];
+					rows.push_back({s.name, Name(s.state), s.views.empty() ? "-" : s.views, Rate(s.rate), Last(s.age), s.note});
+					awareness.sensors.push_back(s);
 				}
-				PrintTable(rows, call.print);
-				return Result::Ok(std::to_string(sensors.size()) + (sensors.size() == 1 ? " sensor, " : " sensors, ") +
-				                  std::to_string(count[SensorInfo::State::WORKS]) + " work, " +
-				                  std::to_string(count[SensorInfo::State::FAILS]) + " fail");
+				return Answer(call, raw, awareness, rows,
+				              std::to_string(sensors.size()) + (sensors.size() == 1 ? " sensor, " : " sensors, ") +
+				                  std::to_string(count[SensorLine::State::WORKS]) + " work, " +
+				                  std::to_string(count[SensorLine::State::FAILS]) + " fail");
 			}
 
-			static Outcome Sensor(Agent &agent, const Call &call, const SensorInfo &sensor, const std::vector<SensorInfo> &all) {
+			static std::vector<Detail> Sensor(Agent &agent, const SensorInfo &sensor, const std::vector<SensorInfo> &all) {
 				const double now = agent.Head().Platform().Time();
-				std::vector<std::vector<std::string>> rows;
-				rows.push_back({"state", Name(sensor.state) + (sensor.note.empty() ? "" : ", " + sensor.note)});
-				if (const std::string port = Port(agent, sensor.name); !port.empty())
-					rows.push_back({"port", port});
+				const SensorLine &line = sensor.line;
+				std::vector<Detail> rows;
+				rows.push_back({"state", Name(line.state) + (line.note.empty() ? "" : ", " + line.note),
+				                line.state == SensorLine::State::FAILS});
+				if (!line.port.empty())
+					rows.push_back({"port", line.port});
 				for (std::size_t i = 0; i < sensor.codes.size(); ++i) {
 					const ViewRecord *record = sensor.records[i];
-					rows.push_back({"view", sensor.codes[i] + ", " + Last(record, now) +
-					                            (record && record->Rate() ? ", " + Rate(record) : "")});
+					rows.push_back(
+					    {"view", sensor.codes[i] + ", " +
+					                 (record ? Ago(now - record->Last()) + (record->Rate() ? ", " + Rate(record->Rate()) : "")
+					                         : "never")});
 					if (record && !record->Values().empty()) {
 						std::vector<std::string> values;
 						for (const double value : record->Values())
@@ -280,7 +308,7 @@ namespace bb {
 					if (!writer || !Reads(*writer, sensor.codes))
 						continue;
 					const auto names = [&path](const SensorInfo &s) {
-						return ("." + path + ".").find("." + s.name + ".") != path.npos;
+						return ("." + path + ".").find("." + s.line.name + ".") != path.npos;
 					};
 					if (names(sensor))
 						own.push_back(path);
@@ -288,10 +316,10 @@ namespace bb {
 						shared.push_back(path);
 				}
 				for (const std::string &path : own.empty() ? shared : own)
-					rows.push_back(
-					    {"field", path + "  " + (world.IsFresh(path, now) ? "" : "old: ") + Text(path, world.Raw(path)->value)});
-				PrintTable(rows, call.print);
-				return Result::Ok();
+					rows.push_back({"field",
+					                path + "  " + (world.IsFresh(path, now) ? "" : "old: ") + Text(path, world.Raw(path)->value),
+					                !world.IsFresh(path, now)});
+				return rows;
 			}
 
 			static bool Reads(const ProcessorStatus &processor, const std::vector<std::string> &codes) {
@@ -330,10 +358,11 @@ namespace bb {
 				return "the field " + Join(processor.what.needs, " and ");
 			}
 
-			static Outcome Processors(Agent &agent, const Call &call) {
-				if (!call.args.empty())
-					return Result::Error("usage: processors");
+			static Outcome Processors(Agent &agent, const Call &call, bool raw) {
+				if (call.args.size() > 1)
+					return Result::Error("usage: processors [NAME]");
 				const double now = agent.Head().Platform().Time();
+				Awareness awareness;
 				std::vector<std::vector<std::string>> rows;
 				std::size_t active = 0;
 				const std::vector<ProcessorStatus> processors = agent.Head().Processors();
@@ -343,20 +372,49 @@ namespace bb {
 							continue;
 						active += working;
 						const auto &codes = processor.what.subscriptions;
-						const std::vector<std::string> writes = Writes(processor);
+						ProcessorLine p;
+						p.name = processor.what.name;
+						p.active = working;
+						p.reads = codes.empty() ? Join(processor.what.needs, " ") : Join(codes, " ");
+						p.writes = Join(Writes(processor));
+						if (processor.last)
+							p.age = now - *processor.last;
+						p.seconds = processor.seconds;
 						// What it waits for is what it reads.
-						std::string note = working ? codes.empty() ? "" : "no view yet" : "waits";
-						if (processor.seconds)
-							note = Ago(now - *processor.last) + ", " + Decimal(*processor.seconds * 1000, 1) + " ms";
+						if (processor.timed && !p.age && !codes.empty())
+							p.note = "no view yet";
+						std::string note = working ? p.note : "waits";
+						if (p.age && p.seconds)
+							note = Ago(*p.age) + ", " + Milliseconds(*p.seconds);
+						if (!call.args.empty() && p.name == call.args[0])
+							return Answer(call, raw, Processor(agent, processor, p, note));
 						// Last, because some write many.
-						rows.push_back({codes.empty() ? Join(processor.what.needs, " ") : Join(codes, " "), "->",
-						                processor.what.name, note, writes.empty() ? "" : "-> " + Join(writes)});
+						rows.push_back({p.reads, "->", p.name, note, p.writes.empty() ? "" : "-> " + p.writes});
+						awareness.processors.push_back(std::move(p));
 					}
-				PrintTable(rows, call.print);
-				return Result::Ok(std::to_string(active) + " work, " + std::to_string(processors.size() - active) + " wait");
+				if (!call.args.empty())
+					return Result::Error("no processor '" + call.args[0] + "'; 'processors' lists them");
+				return Answer(call, raw, awareness, rows,
+				              std::to_string(active) + " work, " + std::to_string(processors.size() - active) + " wait");
 			}
 
-			Outcome World(Agent &agent, const Call &call) const {
+			static std::string Milliseconds(double seconds) { return Decimal(seconds * 1000, 1) + " ms"; }
+
+			static std::vector<Detail> Processor(Agent &agent, const ProcessorStatus &processor, const ProcessorLine &line,
+			                                     const std::string &note) {
+				std::vector<Detail> rows;
+				rows.push_back({"state", !line.active ? "waits for " + Missing(processor, agent.Head().Robot().self.views)
+				                                      : "works" + (note.empty() ? "" : ", " + note)});
+				if (!processor.what.subscriptions.empty())
+					rows.push_back({"views", Join(processor.what.subscriptions)});
+				if (!processor.what.needs.empty())
+					rows.push_back({"needs", Join(processor.what.needs)});
+				if (!line.writes.empty())
+					rows.push_back({"writes", line.writes});
+				return rows;
+			}
+
+			Outcome World(Agent &agent, const Call &call, bool raw) const {
 				if (call.args.size() > 1)
 					return Result::Error("usage: world [FIELD]");
 				const std::string wanted = call.args.empty() ? "" : call.args[0];
@@ -364,51 +422,105 @@ namespace bb {
 				const double now = agent.Head().Platform().Time();
 				const std::vector<ProcessorStatus> processors = agent.Head().Processors();
 				if (!wanted.empty() && world.Raw(wanted))
-					return Field(agent, call, wanted, processors);
+					return Answer(call, raw, Field(agent, wanted, processors));
 
-				std::vector<std::vector<std::string>> rows;
+				std::vector<FieldLine> fields;
 				int old = 0, unknown = 0;
 				for (const std::string &path : world.PathsWithPrefix("")) {
 					if (!wanted.empty() && !IsUnder(path, wanted))
 						continue;
 					const auto entry = *world.Raw(path);
-					const bool fresh = world.IsFresh(path, now);
-					old += !fresh;
+					FieldLine field;
+					field.path = path;
+					field.age = now - entry.stamp;
+					field.old = !world.IsFresh(path, now);
+					old += field.old;
+					field.value = entry.valid ? Text(path, entry.value) : "not known";
+					field.kind = std::holds_alternative<double>(entry.value) ? FieldLine::Kind::NUMBER
+					             : std::holds_alternative<bool>(entry.value) ? FieldLine::Kind::FLAG
+					                                                         : FieldLine::Kind::TEXT;
 					const ProcessorStatus *writer = WriterOf(path, processors);
-					rows.push_back({path, entry.valid ? Text(path, entry.value) : "not known",
-					                Ago(now - entry.stamp) + (fresh ? "" : ", old"),
-					                writer ? writer->what.name : CleanLine(entry.source)});
+					field.writer = writer ? writer->what.name : CleanLine(entry.source);
+					if (raw)
+						field.past = Past(world, path, now);
+					fields.push_back(std::move(field));
 				}
 				for (const ProcessorStatus &processor : processors)
-					for (const std::string &field : Writes(processor))
-						if (processor.active && !world.Has(field) && (wanted.empty() || IsUnder(field, wanted))) {
-							rows.push_back({field, "not known yet", "", processor.what.name});
+					for (const std::string &path : Writes(processor))
+						if (processor.active && !world.Has(path) && (wanted.empty() || IsUnder(path, wanted))) {
+							FieldLine field;
+							field.path = path;
+							field.value = "not known yet";
+							field.writer = processor.what.name;
+							fields.push_back(std::move(field));
 							++unknown;
 						}
-				if (rows.empty()) {
+				if (fields.empty()) {
 					const ProcessorStatus *writer = WriterOf(wanted, processors);
 					return Result::Error(writer && !writer->active
 					                         ? wanted + " is not known: " + writer->what.name + " waits for " +
 					                               Missing(*writer, agent.Head().Robot().self.views)
 					                         : "no field '" + wanted + "'; 'world' lists them");
 				}
-				std::sort(rows.begin(), rows.end());
-				PrintTable(rows, call.print);
-				return Result::Ok(std::to_string(rows.size()) + (rows.size() == 1 ? " field" : " fields") +
+				if (fields.size() == 1 && fields[0].path == wanted)
+					return Answer(call, raw, {{"value", fields[0].value}, {"from", fields[0].writer}});
+				std::sort(fields.begin(), fields.end(), [](const auto &a, const auto &b) { return a.path < b.path; });
+				Awareness awareness;
+				std::vector<std::vector<std::string>> rows;
+				for (const FieldLine &field : fields)
+					rows.push_back(
+					    {field.path, field.value, (field.age ? Ago(*field.age) : "") + (field.old ? ", old" : ""), field.writer});
+				awareness.fields = std::move(fields);
+				return Answer(call, raw, awareness, rows,
+				              std::to_string(rows.size()) + (rows.size() == 1 ? " field" : " fields") +
 				                  (old ? ", " + std::to_string(old) + " old" : "") +
 				                  (unknown ? ", " + std::to_string(unknown) + " not known yet" : ""));
 			}
 
-			Outcome Field(Agent &agent, const Call &call, const std::string &path,
-			              const std::vector<ProcessorStatus> &processors) const {
+			// The last minute of a number, or of yes and no, for FieldLine.
+			std::vector<std::optional<double>> Past(const Worldview &world, const std::string &path, double now) const {
+				std::vector<std::optional<double>> past;
+				const double part = kMinute / kParts;
+				if (const auto *history = world.History(path)) {
+					past.resize(kParts);
+					for (const auto &sample : history->Window(now - kMinute, now)) {
+						const int i = static_cast<int>((sample.stamp - (now - kMinute)) / part);
+						past[static_cast<std::size_t>(std::clamp(i, 0, kParts - 1))] = sample.value;
+					}
+				} else if (const auto *changes = fields_.Changes(path);
+				           changes && std::any_of(changes->begin(), changes->end(), [](const auto &change) {
+					           return change.value && std::holds_alternative<bool>(*change.value);
+				           })) {
+					past.resize(kParts);
+					for (std::size_t i = 0; i < changes->size(); ++i) {
+						const auto &change = (*changes)[i];
+						if (!change.value || !std::holds_alternative<bool>(*change.value))
+							continue;
+						const double value = std::get<bool>(*change.value) ? 1 : 0;
+						const double end = i + 1 < changes->size() ? (*changes)[i + 1].t : now;
+						const int first = static_cast<int>(std::floor((change.t - (now - kMinute)) / part));
+						const int last = static_cast<int>(std::floor((end - (now - kMinute)) / part));
+						for (int k = std::max(first, 0); k <= std::min(last, kParts - 1); ++k) {
+							auto &at = past[static_cast<std::size_t>(k)];
+							at = std::max(at.value_or(0), value); // a short yes must not be lost
+						}
+					}
+				}
+				return past;
+			}
+
+			std::vector<Detail> Field(Agent &agent, const std::string &path,
+			                          const std::vector<ProcessorStatus> &processors) const {
 				const Worldview &world = agent.Head().Controller().World();
 				const double now = agent.Head().Platform().Time();
 				const auto entry = *world.Raw(path);
-				std::vector<std::vector<std::string>> rows;
+				std::vector<Detail> rows;
 				rows.push_back({"value", (entry.valid ? Text(path, entry.value) : "not known") + ", " + Ago(now - entry.stamp)});
 				const double age = world.MaxAge(path);
-				rows.push_back({"old", std::string(world.IsFresh(path, now) ? "" : "yes, ") +
-				                           (std::isinf(age) ? "never" : "after " + Number("", age) + " s")});
+				rows.push_back({"old",
+				                std::string(world.IsFresh(path, now) ? "" : "yes, ") +
+				                    (std::isinf(age) ? "never" : "after " + Number("", age) + " s"),
+				                !world.IsFresh(path, now)});
 				if (const ProcessorStatus *writer = WriterOf(path, processors))
 					rows.push_back({"from", writer->what.name + (writer->what.subscriptions.empty()
 					                                                 ? ""
@@ -448,8 +560,7 @@ namespace bb {
 					}
 					rows.push_back({"in a task", "not in conditions: they take numbers, and yes or no"});
 				}
-				PrintTable(rows, call.print);
-				return Result::Ok();
+				return rows;
 			}
 
 			ViewRecords views_;

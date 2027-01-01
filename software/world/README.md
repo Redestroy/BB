@@ -6,6 +6,12 @@ Three commands follow what BB knows from the device to the field that a task can
 sensors  --views-->  processors  --fields-->  world  -->  tasks, warn
 ```
 
+## On the display
+
+Each of the three commands also opens a page on [BB's display](../display/README.md), which goes on being updated while it is open. Page Up and Page Down choose a line, and Enter opens it. Esc goes back one page, and End goes straight to the face.
+
+Orange marks what is wrong: a sensor that fails, or a field that is too old. Beside each field is its last minute, as a line for a number and as a bar for yes and no. `sensors NAME`, `processors NAME` and `world FIELD` open the page of one.
+
 ## Sensors
 
 ```sh
@@ -38,7 +44,7 @@ bb run processors
 > V_BAT  ->  BatteryProcessor  waits              -> battery, battery.low, battery.critical
 ```
 
-What each view processor reads, when it last got a view, how long it takes for one on average, and what it writes. MRS does not tell the times of its own processors. Those that wait have nothing to read: they show what BB could know with another sensor.
+What each view processor reads, when it last got a view, how long it takes for one on average, and what it writes. MRS does not tell the times of its own processors. `processors NAME` tells more about one. Those that wait have nothing to read: they show what BB could know with another sensor.
 
 ## World
 
@@ -61,6 +67,7 @@ bb run world camera.light  # one field
 
 ## In code
 
+- **A display** gets the same as data from `sensors raw`, `processors raw` and `world raw`, which [`Awareness.h`](../client/include/bb/Awareness.h) reads.
 - **A sensor** can say why it gives nothing with [`SensorState.h`](../agent/include/bb/SensorState.h). It should put its name into `View::source`; without that, BB can only tell its views when no other sensor gives the same kind.
 - **[`Records.h`](Records.h)** keeps what MRS does not: how regular the views are, and the past of fields without a number. It knows nothing about BB, so that it can move to MRS.
 - **`HeadNode::Processors`** lists the processors, also those that MRS leaves out.

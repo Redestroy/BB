@@ -2,12 +2,14 @@
 // What BB shows: the display mode with the face, and the command line mode. This decides what goes where, and draws it
 // on a PixelDisplay. It knows neither the agent's socket nor the screen.
 //
-// Display mode, from top to bottom: the face, or the device tree, the task or a picture in its place; the subtitles, which are
-// BB's text output; the line that is typed; the last typed command and what came of it. A view stays until it is left with Esc or
-// `exit`, or the command `emote`.
+// Display mode, from top to bottom: the face, or a view in its place, such as the device tree, a picture or a page about the
+// sensors; the subtitles, which are BB's text output; the line that is typed; the last typed command and what came of it.
+// Views lie on each other: Esc leaves the last one, and End, `exit` or the command `emote` all of them.
+#include <optional>
 #include <string>
 #include <vector>
 
+#include "AwarenessPage.h"
 #include "Face.h"
 #include "Input.h"
 #include "Mood.h"
@@ -42,6 +44,10 @@ namespace bb::display {
 		// Shows a picture from a camera until the view is left.
 		void ShowPicture(const ShownPicture &picture, double now);
 
+		// The command whose answer the page that is shown needs again and again, or nothing. And that answer.
+		std::string Query(double now) const;
+		void Answer(const std::string &query, const std::vector<std::string> &lines, const Result &result);
+
 		// Draws only what is different from the last time, on the same display.
 		void Draw(PixelDisplay &display, double now);
 
@@ -53,13 +59,19 @@ namespace bb::display {
 			std::string text;
 			bool dim = false;
 		};
+		struct OpenView {
+			View view;
+			double from; // when it takes the place of the face
+			std::optional<AwarenessPage> page;
+		};
+		void Open(OpenView view);
 		Action Start(const std::string &line);
 		void DrawLabel(Image &image, Point at, const std::string &text, const Font &font, Color color) const;
 		void Print(const std::string &text);
-		void DrawView(Image &image, const Rect &area, View view, double now) const;
+		void DrawView(Image &image, const Rect &area, View view, double now);
 		static Rect PictureArea(Size size); // of the face and the views
 		std::vector<double> TextKey(double now) const;
-		void DrawText(Image &image, double now) const;
+		void DrawText(Image &image, double now);
 		void DrawSubtitles(Image &image, const Rect &area, double now) const;
 		void DrawCommandLine(Image &image, double now) const;
 		std::vector<Line> TreeLines() const;
@@ -73,9 +85,8 @@ namespace bb::display {
 		bool keyboard_ = false;
 		bool command_line_ = false;
 
-		View view_ = View::FACE;
-		double view_from_ = 0;
-		Image picture_; // for View::PICTURE, in its size there
+		std::vector<OpenView> views_; // over the face, the last one on top
+		Image picture_;               // for View::PICTURE, in its size there
 		std::string caption_;
 
 		double message_since_ = 0;        // the agent's text

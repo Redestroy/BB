@@ -4,7 +4,7 @@ target_include_directories(bb_draw PUBLIC include)
 target_link_libraries(bb_draw PRIVATE bb_options bb_client)
 
 # The display program, as a library for its tests.
-add_library(bb_display STATIC src/AgentLink.cpp src/Face.cpp src/Input.cpp src/Keyboard.cpp src/Mood.cpp src/Settings.cpp src/Ui.cpp)
+add_library(bb_display STATIC src/AgentLink.cpp src/AwarenessPage.cpp src/Face.cpp src/Input.cpp src/Keyboard.cpp src/Mood.cpp src/Settings.cpp src/Ui.cpp)
 target_include_directories(bb_display PUBLIC src)
 target_link_libraries(bb_display PUBLIC bb_draw bb_client PRIVATE bb_options bb_pictures)
 
