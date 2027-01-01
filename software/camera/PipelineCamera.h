@@ -32,7 +32,8 @@ namespace bb {
 		void Open() { open_ = true; }
 		bool IsOpen() const { return open_; }
 		// Why there are no pictures, or empty.
-		const std::string &Problem() const { return problem_; }
+		std::string Problem() const override { return problem_; }
+		std::string Unused() const override { return open_ ? "" : "not used"; }
 
 		void Sample(double t, std::vector<MRS::Environment::View> &out) override;
 
@@ -68,6 +69,9 @@ namespace bb {
 		explicit WebcamNode(WebcamSettings settings) : settings_(settings) {}
 		// Whether BB can use it, which does not say that it works.
 		bool Supported() const { return GetParams().Text("port") == "USB"; }
+		std::string Unused() const override {
+			return Supported() ? PipelineCameraNode::Unused() : "BB can use only cameras on USB yet";
+		}
 
 	  protected:
 		void OnConfigure() override;

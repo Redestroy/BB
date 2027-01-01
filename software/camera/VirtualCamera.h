@@ -50,6 +50,7 @@ namespace bb {
 			if (auto picture = slides_->Next(LocalName(), t))
 				out.push_back(ToView(std::move(*picture)));
 		}
+		std::string Unused() const override { return slides_->Showing(LocalName()) ? "" : "sees the files of 'see'"; }
 
 	  private:
 		std::shared_ptr<Slides> slides_;

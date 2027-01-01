@@ -51,6 +51,7 @@ add_subdirectory(display)
 add_subdirectory(network)
 add_subdirectory(llm)
 add_subdirectory(voice)
+add_subdirectory(world)
 add_subdirectory(tests)
 
 install(DIRECTORY config/ DESTINATION share/bb)

@@ -19,7 +19,10 @@ namespace bb {
 		bool IsOpen() const { return open_; }
 		bool IsDefault() const { return GetParams().Bool("default", false); }
 		// Why there is no sound, or empty.
-		const std::string &Problem() const { return problem_; }
+		std::string Problem() const override { return problem_; }
+		std::string Unused() const override {
+			return !open_ ? "not used" : playback_->Playing() ? "waits until 'hear' ends" : "";
+		}
 
 		void Sample(double t, std::vector<MRS::Environment::View> &out) override;
 

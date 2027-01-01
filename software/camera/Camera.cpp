@@ -61,7 +61,7 @@ namespace bb {
 	}
 
 	const PictureStore &RecentPictures(HeadNode &head) {
-		if (const auto *found = dynamic_cast<PictureProcessor *>(head.Controller().Model().chain.Find(PictureProcessor::kName)))
+		if (const auto *found = dynamic_cast<const PictureProcessor *>(head.Processor(PictureProcessor::kName)))
 			return found->Store();
 		throw std::runtime_error("no camera that BB can use");
 	}

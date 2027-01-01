@@ -5,6 +5,58 @@
 #include <stdexcept>
 
 namespace bb {
+	namespace {
+		using MRS::Environment::IViewProcessor;
+		using MRS::Environment::View;
+		using MRS::Environment::Worldview;
+
+		// Numbers of each scalar field that MRS keeps: a minute of one that is written in every tick.
+		constexpr std::size_t kHistory = 1200;
+		constexpr double kWeight = 0.1; // of the last view in the average time
+
+		// Passes everything on to a processor, and measures how long it takes.
+		class TimedProcessor : public IViewProcessor {
+		  public:
+			explicit TimedProcessor(std::unique_ptr<IViewProcessor> inner) : inner_(std::move(inner)) {}
+			std::string Name() const override { return inner_->Name(); }
+			std::vector<std::string> Subscriptions() const override { return inner_->Subscriptions(); }
+			std::vector<std::string> Provides() const override { return inner_->Provides(); }
+			std::vector<MRS::Environment::Offer> Offers() const override { return inner_->Offers(); }
+			std::vector<std::string> Needs() const override { return inner_->Needs(); }
+			std::vector<std::pair<std::string, std::string>> Optional() const override { return inner_->Optional(); }
+			void Process(const View &view, Worldview &world, double t) override {
+				const auto start = std::chrono::steady_clock::now();
+				inner_->Process(view, world, t);
+				const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+				seconds_ = seconds_ ? *seconds_ + kWeight * (took - *seconds_) : took;
+				last_ = t;
+			}
+			void Tick(Worldview &world, double t) override { inner_->Tick(world, t); }
+
+			const IViewProcessor &Inner() const { return *inner_; }
+			std::optional<double> Last() const { return last_; }
+			std::optional<double> Seconds() const { return seconds_; }
+
+		  private:
+			std::unique_ptr<IViewProcessor> inner_;
+			std::optional<double> last_, seconds_;
+		};
+
+		// Tells about every view.
+		class Listener : public IViewProcessor {
+		  public:
+			using Function = std::function<void(const View &, double)>;
+			Listener(std::vector<std::string> views, Function on_view) : views_(std::move(views)), on_view_(std::move(on_view)) {}
+			std::string Name() const override { return "Listener"; }
+			std::vector<std::string> Subscriptions() const override { return views_; }
+			void Process(const View &view, Worldview &, double t) override { on_view_(view, t); }
+
+		  private:
+			std::vector<std::string> views_;
+			Function on_view_;
+		};
+	} // namespace
+
 	double LocalPlatform::Now() {
 		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
@@ -89,7 +141,7 @@ namespace bb {
 
 	void HeadNode::Build(const std::string &definition) {
 		// MRS takes only tasks whose fields the robot can provide, so it has to know what BB's own processors write.
-		std::vector<std::unique_ptr<MRS::Environment::IViewProcessor>> processors;
+		std::vector<std::unique_ptr<IViewProcessor>> processors;
 		MRS::Environment::ProcessorCatalog catalog = MRS::Environment::ProcessorCatalog::Default();
 		for (const auto &make : processors_) {
 			processors.push_back(make());
@@ -103,13 +155,40 @@ namespace bb {
 		MRS::Robot::ControllerConfig config;
 		config.robot = "bb";
 		controller_ = std::make_unique<MRS::Robot::RobotController>(*robot, library_, functions_, config);
+		controller_->World().SetHistoryCapacity(kHistory);
+		if (on_view_ && !robot->self.views.empty())
+			controller_->Model().chain.Add(std::make_unique<Listener>(
+			    std::vector<std::string>(robot->self.views.begin(), robot->self.views.end()), on_view_));
 		for (auto &processor : processors) {
 			const std::vector<std::string> views = processor->Subscriptions();
 			if (std::any_of(views.begin(), views.end(),
 			                [&](const std::string &view) { return robot->self.views.count(view) > 0; }))
-				controller_->Model().chain.Add(std::move(processor));
+				controller_->Model().chain.Add(std::make_unique<TimedProcessor>(std::move(processor)));
 		}
 		robot_ = std::move(robot);
+		catalog_ = std::move(catalog);
+	}
+
+	const IViewProcessor *HeadNode::Processor(const std::string &name) const {
+		const IViewProcessor *found = controller_->Model().chain.Find(name);
+		const auto *timed = dynamic_cast<const TimedProcessor *>(found);
+		return timed ? &timed->Inner() : found;
+	}
+
+	std::vector<ProcessorStatus> HeadNode::Processors() const {
+		std::vector<ProcessorStatus> all;
+		for (const auto &entry : catalog_.Entries()) {
+			ProcessorStatus status;
+			status.what = entry;
+			const IViewProcessor *found = controller_->Model().chain.Find(entry.name);
+			status.active = found != nullptr;
+			if (const auto *timed = dynamic_cast<const TimedProcessor *>(found)) {
+				status.last = timed->Last();
+				status.seconds = timed->Seconds();
+			}
+			all.push_back(std::move(status));
+		}
+		return all;
 	}
 
 	void HeadNode::Tick() {
