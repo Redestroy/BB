@@ -346,3 +346,80 @@ TEST_CASE("the numbers of a view have names and a past") {
 	CHECK(bb::ValueNames("V_BAT").at(1) == "remaining");
 	CHECK(bb::ValueNames("V_TMP").empty());
 }
+
+TEST_CASE("programs draw sound, pictures and values") {
+	Fixture f;
+	const auto write = [&f](const std::string &name, const std::string &text) { std::ofstream(f.path + "/" + name) << text; };
+	// Each keeps what it got, and the second one makes a picture too.
+	write("world.local.conf", "[visualizer ear]\nfor = sound\nrun = cp {data} " + f.path + "/got.wav\n" +
+	                              "[visualizer both]\nfor = picture, values\nrun = sh both.sh {data} {result}\n");
+	write("both.sh", "cp $1 got; echo no > $2; echo seen");
+	write("camera.local.conf", "[tool eye]\nrun = cp {photo} " + f.path + "/got.jpg\n");
+	const auto read = [&f](const std::string &name) {
+		std::ifstream file(f.path + "/" + name, std::ios::binary);
+		return std::string(std::istreambuf_iterator<char>(file), {});
+	};
+	const auto run = [&f](const std::string &line) {
+		f.lines.clear();
+		std::optional<bb::Result> result;
+		f.agent->Runner().Run(
+		    line, bb::Source::CLI, [&f](const std::string &text) { f.lines.push_back(text); },
+		    [&result](const bb::Result &r) { result = r; });
+		for (int i = 0; i < 500 && !result; ++i) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(10));
+			f.agent->Tick();
+		}
+		REQUIRE(result);
+		return *result;
+	};
+
+	CHECK(run("sensors virtual_microphone --with ear").message == "virtual_microphone has given nothing to draw yet");
+	f.Hear(0.5, 3000);
+	REQUIRE(run("sensors virtual_microphone --with ear").ok);
+	const std::string wav = read("got.wav");
+	CHECK(wav.substr(0, 4) == "RIFF");
+	CHECK(static_cast<double>(wav.size() - 44) == doctest::Approx(16000).epsilon(0.1)); // half a second, 2 bytes each
+	CHECK(f.agent->State().looks == 0);                                                 // it made no picture
+	CHECK(f.Run("sensors virtual_microphone").ok);
+	CHECK(f.Line("draw") == "draw --with ear, spectrum");
+
+	// A number, a yes or no, and a word.
+	REQUIRE(run("world audio.level --with both").message.find("both made no usable picture") == 0);
+	CHECK(read("got").find("time,audio.level\n-") == 0);
+	REQUIRE_FALSE(run("world audio.speech --with both").ok);
+	CHECK(read("got").find("time,audio.speech\n") == 0);
+	CHECK(read("got").find(",1\n") != std::string::npos);
+
+	bb::Picture picture;
+	picture.camera = "virtual_camera";
+	picture.width = picture.height = 1;
+	picture.data = "\xFF\xD8 not really one";
+	f.agent->Head().Controller().InjectViews({bb::ToView(picture)});
+	f.agent->Tick();
+	REQUIRE(run("sensors virtual_camera --with eye").ok); // a tool of `investigate`
+	CHECK(read("got.jpg") == picture.data);
+
+	CHECK(run("sensors virtual_camera --with ear").message == "ear draws sound, not picture; for that: both, edges, eye, faces");
+	CHECK(run("world audio.level --with spectrum").message == "spectrum draws sound, not values; for that: both");
+	CHECK(run("sensors virtual_camera --with none").message == "no program 'none' in world.conf or camera.conf");
+	CHECK(run("sensors none --with ear").message == "no sensor 'none'; 'sensors' lists them");
+	CHECK(run("world a.b --with both").message == "no value of a field 'a.b'; 'world' lists them");
+	CHECK(run("sensors virtual_camera --with").message == "usage: sensors NAME --with PROGRAM");
+	CHECK_FALSE(run("processors Scene --with ear").ok);
+
+	// A key that may only read starts no program.
+	bb::Request request{"sensors virtual_camera --with eye", bb::Source::NETWORK};
+	request.network = request.read_only = true;
+	std::optional<bb::Result> result;
+	f.agent->Runner().Run(request, {}, [&result](const bb::Result &r) { result = r; });
+	REQUIRE(result);
+	CHECK(result->message == "this key may only watch, and --with starts a program");
+
+	write("world.local.conf", "[visualizer ear]\nfor = smell\n");
+	CHECK(run("sensors virtual_camera --with eye").message.find("for is one or more of sound, picture and values") !=
+	      std::string::npos);
+	CHECK(run("sensors virtual_camera").ok); // which says what is wrong
+	CHECK(f.Line("draw").find("world.local.conf line 2") != std::string::npos);
+	write("world.local.conf", "[visualizer ear]\nfor = sound\n");
+	CHECK(run("sensors virtual_camera --with eye").message == "world.conf: [visualizer ear] needs 'run' and 'for'");
+}

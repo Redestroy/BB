@@ -74,6 +74,14 @@ namespace bb {
 		return text.str();
 	}
 
+	bool Agent::Show(ShownPicture picture) {
+		if (picture.jpeg.size() > kMostShown)
+			return false;
+		shown_ = std::move(picture);
+		++status_.looks;
+		return true;
+	}
+
 	void Agent::Tick() {
 		const double t = head_.Platform().Time();
 		std::string fault;

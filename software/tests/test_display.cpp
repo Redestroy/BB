@@ -452,6 +452,13 @@ TEST_CASE("the display mode has the face, subtitles and two keyboard lines") {
 	CHECK(f.Areas(7)[1] == hello);
 	f.ui->Output("of an older command", false, 7);
 	CHECK(f.Areas(7)[1] == hello);
+	// A page shows its own output, but not what a program says about it.
+	f.Type("sensors ear");
+	f.ui->Output("something much longer than hello", true, 8);
+	CHECK(f.Areas(8)[1] == hello);
+	f.Type("sensors ear --with spectrum");
+	f.ui->Output("something much longer than hello", true, 9);
+	CHECK(f.Areas(9)[1] > hello);
 
 	f.ui->SetLost();
 	CHECK(f.Areas(8)[1] > hello);
@@ -596,6 +603,14 @@ TEST_CASE("pages show what BB is aware of, and lie on each other") {
 	CHECK(f.ui->Query(4) == "sensors raw");
 	f.ui->Press(escape);
 	CHECK(f.ui->ShownView(4) == View::FACE);
+
+	// The page of what a program draws, and its picture over that.
+	command("sensors eye --with edges", 4.5);
+	CHECK(f.ui->Query(4.5) == "sensors raw eye");
+	f.ui->ShowPicture({"edges  eye", Jpeg(64, 48, 100)}, 4.6);
+	CHECK(f.ui->Query(4.6).empty());
+	f.ui->Press({Key::Kind::ESCAPE, ""});
+	CHECK(f.ui->Query(4.7) == "sensors raw eye");
 
 	// End leaves all, but not while a line is typed.
 	command("sensors", 5);

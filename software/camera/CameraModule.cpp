@@ -30,7 +30,6 @@ namespace bb {
 
 		constexpr double kWarningTime = 30; // s on the display
 		constexpr std::size_t kMostWatches = 10;
-		constexpr std::size_t kMostSubtitle = 500; // bytes of the text of a tool
 
 		struct CameraConfig {
 			std::string main = kAuto; // or a name in the tree
@@ -70,24 +69,6 @@ namespace bb {
 				stream.width = ReadNumber(value, 16, 8192);
 			else if (key == "rate")
 				stream.rate = ReadNumber(value, 0.5, 20);
-			else
-				throw std::runtime_error("unknown setting '" + key + "'");
-		}
-
-		void SetTool(const Agent &agent, ToolSettings &tool, const std::string &key, const std::string &value) {
-			if (key == "run") {
-				tool.run = SplitWords(value);
-				if (tool.run.empty() || tool.run[0].empty())
-					throw std::runtime_error("no program given");
-				// As for `exec`: a name alone is looked up in $PATH; a path starts at the config folder.
-				if (tool.run[0].find('/') != std::string::npos)
-					tool.run[0] = agent.Path(HomePath(tool.run[0]));
-				if (value.find("{photo}") == std::string::npos)
-					throw std::runtime_error("run needs {photo}, where the program finds the photo");
-			} else if (key == "timeout")
-				tool.timeout = ReadNumber(value, 1, 3600);
-			else if (key == "help")
-				tool.help = value;
 			else
 				throw std::runtime_error("unknown setting '" + key + "'");
 		}
@@ -136,7 +117,8 @@ namespace bb {
 						           const std::string &key, const std::string &value) { SetStream(stream, key, value); };
 					if (header.compare(0, 5, "tool ") == 0) { // it replaces the one of the same name in the first file
 						ToolSettings &tool = config.tools[PlainName(header.substr(5))] = {};
-						return [&](const std::string &key, const std::string &value) { SetTool(agent, tool, key, value); };
+						return
+						    [&](const std::string &key, const std::string &value) { SetTool(agent, tool, "photo", key, value); };
 					}
 					if (header.compare(0, 8, "warning ") == 0) {
 						WatchSettings &warning = config.warnings[PlainName(header.substr(8))] = {};
@@ -176,15 +158,6 @@ namespace bb {
 					throw std::runtime_error("camera.conf: [warning " + name + "] names no [tool ...] of camera.conf");
 			}
 			return config;
-		}
-
-		// No more than so many bytes, and no part of a character at the end.
-		std::string Shortened(const std::string &text, std::size_t most) {
-			if (text.size() <= most)
-				return text;
-			while (most > 0 && (static_cast<unsigned char>(text[most]) & 0xC0) == 0x80)
-				--most;
-			return text.substr(0, most) + " ...";
 		}
 
 		std::string Decimal(double value, int digits) {
@@ -272,7 +245,7 @@ namespace bb {
 				     "runs a photo, or the newest picture of a camera, through a program; without TOOL, lists them",
 				     [this, &agent](const Call &call) { return Investigate(agent, call); }, false, true});
 				agent.Commands().Add({"look raw", "", "the picture of the last look, for the display",
-				                      [this](const Call &call) { return RawLook(call); }, true, false, true});
+				                      [&agent](const Call &call) { return RawLook(agent, call); }, true, false, true});
 				head.AddProcessor([findings = findings_] { return std::make_unique<FindingsProcessor>(findings); });
 				agent.Commands().Add(
 				    {"warn", "[CONDITION]",
@@ -463,16 +436,6 @@ namespace bb {
 				return picture.camera + "  " + time;
 			}
 
-			// Shows a picture on the display. False when it is too large for that.
-			bool ShowPicture(Agent &agent, PictureStore::Pointer picture, std::string caption) {
-				if (picture->data.size() > kMostShown)
-					return false;
-				looked_ = std::move(picture);
-				caption_ = std::move(caption);
-				++agent.State().looks;
-				return true;
-			}
-
 			Outcome Look(Agent &agent, const Call &call) {
 				// As free text, all of it can be one word.
 				std::string text;
@@ -488,7 +451,7 @@ namespace bb {
 				const auto picture = Newest(agent, args);
 				if (!args.empty() || text == "--on")
 					return Result::Error("usage: look [--on CAMERA] [QUESTION]");
-				const bool shown = ShowPicture(agent, picture, Caption(agent, *picture));
+				const bool shown = agent.Show({Caption(agent, *picture), picture->data});
 				if (!text.empty())
 					return AskAboutPicture(agent, "", {text, picture->data, picture->width, picture->height});
 				if (!shown)
@@ -560,31 +523,23 @@ namespace bb {
 					auto job = AskAboutPicture(
 					    agent, model,
 					    {text.empty() ? "What is in this picture?" : text, photo->data, photo->width, photo->height});
-					ShowPicture(agent, photo, caption);
+					agent.Show({caption, photo->data});
 					return job;
 				}
 				if (!args.empty())
 					return Result::Error(std::string("usage: investigate ") + kInvestigate);
-				return RunTool(name, tool->second, agent.Path("."), photo->data,
-				               [this, &agent, caption = name + "  " + caption](const std::string &text,
-				                                                               const PictureStore::Pointer &changed) {
-					               const bool shown = !changed || ShowPicture(agent, changed, caption);
-					               try {
-						               if (!text.empty())
-							               FindDevice<DisplayNode>(agent.Head()).ShowText(Shortened(text, kMostSubtitle));
-					               } catch (const std::exception &) {
-						               // Without a display, the printed text is all there is.
-					               }
-					               return Result::Ok(shown ? "" : "the changed photo is too large for the display");
+				return RunTool(name, tool->second, agent.Path("."), {"jpg", photo->data},
+				               [&agent, caption = name + "  " + caption](const std::string &text, const auto &changed) {
+					               return ShowFindings(agent, caption, text, changed);
 				               });
 			}
 
-			Outcome RawLook(const Call &call) const {
+			static Outcome RawLook(const Agent &agent, const Call &call) {
 				if (call.network) // pictures leave BB only when the owner has a command for that
 					return Result::Error("not for commands from the network");
-				if (!looked_)
+				if (!agent.Shown())
 					return Result::Error("nothing was looked at yet");
-				for (const std::string &line : WriteShown({caption_, looked_->data}))
+				for (const std::string &line : WriteShown(*agent.Shown()))
 					call.print(line);
 				return Result::Ok();
 			}
@@ -698,8 +653,6 @@ namespace bb {
 			std::string wanted_, use_;
 			bool seeing_ = false; // the main camera is the virtual one that `see` uses
 			double rate_ = 5, keep_free_ = 0;
-			PictureStore::Pointer looked_; // by the last `look`
-			std::string caption_;
 			std::shared_ptr<PictureStore> pictures_;
 			std::shared_ptr<Findings> findings_ = std::make_shared<Findings>();
 			std::vector<Watch> watches_;
@@ -709,6 +662,10 @@ namespace bb {
 			std::shared_ptr<Slides> slides_ = std::make_shared<Slides>();
 		};
 	} // namespace
+
+	Tools PhotoTools(const Agent &agent) {
+		return ReadCameraConfig(agent).tools;
+	}
 
 	std::vector<std::string> ToolNames(const Agent &agent) {
 		std::vector<std::string> names;

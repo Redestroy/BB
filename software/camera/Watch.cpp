@@ -171,7 +171,7 @@ namespace bb {
 			return Result::Ok();
 		};
 		try {
-			job_ = bb::RunTool(settings_.tool, *tool_, folder, picture->data, done);
+			job_ = bb::RunTool(settings_.tool, *tool_, folder, {"jpg", picture->data}, done);
 		} catch (const std::exception &e) {
 			problem_ = e.what();
 		}

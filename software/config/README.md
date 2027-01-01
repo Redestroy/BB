@@ -18,6 +18,8 @@ The agent reads these files when it runs. It finds this folder through `--config
 | `llm.local.conf` | Your own settings over those in `llm.conf`. Git ignores it |
 | [`voice.conf`](voice.conf) | How BB [listens](../voice/README.md), and the services that turn speech into text |
 | `voice.local.conf` | Your own settings over those in `voice.conf`. Git ignores it |
+| [`world.conf`](world.conf) | The programs that [draw](../world/README.md#draw-it-with-a-program) what BB is aware of |
+| `world.local.conf` | Your own programs over those in `world.conf`. Git ignores it |
 | [`ports.txt`](ports.txt) | The ports the agent scans, and which of them are inside BB |
 | [`behaviours/`](behaviours/) | Behaviour libraries, loaded at the start ([behaviours](../agent/tasks/README.md#behaviours)) |
 | [`tasks/`](tasks/) | Task sets for `task load` ([commands](../agent/tasks/README.md)) |

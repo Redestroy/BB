@@ -37,6 +37,7 @@ namespace bb {
 		call.source = source;
 		call.text = request.text;
 		call.network = request.network;
+		call.read_only = request.read_only;
 		call.print = [print = std::move(print)](const std::string &text) {
 			if (!print)
 				return;

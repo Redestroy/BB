@@ -167,7 +167,9 @@ namespace bb::display {
 			const std::string command = Trim(mood_.Command());
 			OpenView open{*view, now + (FindCommand(settings_.faces, command) ? kViewDelay : 0), {}};
 			if (*view == View::SENSORS || *view == View::PROCESSORS || *view == View::WORLD)
-				open.page.emplace(*view, Trim(command.substr(std::min(command.find(' '), command.size()))));
+				// What a program draws comes as a picture, over the page of what it is about.
+				open.page.emplace(
+				    *view, Trim(command.substr(0, command.find(" --with")).substr(std::min(command.find(' '), command.size()))));
 			Open(std::move(open));
 		}
 	}
@@ -193,7 +195,8 @@ namespace bb::display {
 			Print(line);
 			return;
 		}
-		if (!last || FindCommand(settings_.views, typed_)) // the view shows it
+		// A view shows it already, other than what a program says.
+		if (!last || (FindCommand(settings_.views, typed_) && typed_.find(" --with ") == std::string::npos))
 			return;
 		if (output_.empty())
 			output_since_ = now;

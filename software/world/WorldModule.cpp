@@ -1,6 +1,7 @@
 // What BB is aware of: its sensors, the view processors, and the fields of its world. Only reads.
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 #include <functional>
 #include <iomanip>
 #include <locale>
@@ -8,6 +9,7 @@
 #include <sstream>
 
 #include "Records.h"
+#include "Visualizers.h"
 #include "bb/Agent.h"
 #include "bb/Audio.h"
 #include "bb/Awareness.h"
@@ -15,6 +17,7 @@
 #include "bb/Modules.h"
 #include "bb/Picture.h"
 #include "bb/Text.h"
+#include "bb/WavFile.h"
 
 namespace bb {
 	namespace {
@@ -133,6 +136,15 @@ namespace bb {
 
 			double Rate() const { return rate_; }
 
+			// When the last sound without a gap began and ended, at most kSeconds long.
+			std::pair<double, double> Stretch() const {
+				auto first = peaks_.rbegin();
+				for (auto next = first; next != peaks_.rend() && first->first - next->first <= kParts / kSeconds; ++next)
+					first = next;
+				const double end = static_cast<double>(peaks_.rbegin()->first + 1) * kSeconds / kParts;
+				return {std::max(end - kSeconds, static_cast<double>(first->first) * kSeconds / kParts), end};
+			}
+
 			std::vector<std::optional<double>> Levels(double now) const {
 				std::vector<std::optional<double>> levels(kParts);
 				const long first = PartOf(now) - kParts + 1;
@@ -154,6 +166,45 @@ namespace bb {
 			std::vector<std::string> codes;
 			std::vector<const ViewRecord *> records; // of these codes; null where no view came yet
 		};
+
+		// Numbers over time for other programs. The times are in seconds, and 0 is now.
+		class CsvFile {
+		  public:
+			CsvFile(double now, const std::vector<std::string> &names) : now_(now) {
+				text_.imbue(std::locale::classic());
+				text_ << "time";
+				for (const std::string &name : names)
+					text_ << ',' << name;
+				text_ << '\n';
+			}
+			CsvFile &Time(double t) {
+				text_ << std::fixed << std::setprecision(3) << t - now_;
+				return *this;
+			}
+			CsvFile &Value(const FieldValue &value) {
+				text_ << ',' << std::defaultfloat << std::setprecision(10);
+				if (const auto *word = std::get_if<std::string>(&value)) {
+					text_ << '"';
+					for (const char c : *word)
+						text_ << (c == '"' ? "\"\"" : std::string(1, c));
+					text_ << '"';
+				} else if (const bool *flag = std::get_if<bool>(&value))
+					text_ << (*flag ? 1 : 0);
+				else
+					text_ << std::get<double>(value);
+				return *this;
+			}
+			void End() { text_ << '\n'; }
+			std::string Text() const { return text_.str(); }
+
+		  private:
+			const double now_;
+			std::ostringstream text_;
+		};
+
+		DataKind KindOf(const std::string &code) {
+			return code == kImageView ? DataKind::PICTURE : code == kAudioView ? DataKind::SOUND : DataKind::VALUES;
+		}
 
 		// The answer to a command: for people, or for programs when `raw`.
 		Result Answer(const Call &call, bool raw, const Awareness &awareness, const std::vector<std::vector<std::string>> &rows,
@@ -183,20 +234,27 @@ namespace bb {
 					if (view.code == kAudioView)
 						waves_[view.source].Add(view);
 				});
-				const auto add = [&agent](const std::string &name, const std::string &usage, const std::string &help, auto run) {
-					agent.Commands().Add({name, usage, help, [run](const Call &call) { return run(call, false); }, true});
-					Command raw{name + " raw", usage, "the same for programs, such as the display",
+				// With `with`, the command can also give what it finds to a program.
+				const auto add = [&agent](const std::string &name, const std::string &what, bool with, const std::string &help,
+				                          auto run) {
+					agent.Commands().Add({name, "[" + what + (with ? " [--with PROGRAM]]" : "]"), help,
+					                      [run](const Call &call) { return run(call, false); }, true});
+					Command raw{name + " raw", "[" + what + "]", "the same for programs, such as the display",
 					            [run](const Call &call) { return run(call, true); }, true};
 					raw.quiet = true;
 					agent.Commands().Add(std::move(raw));
 				};
-				add("sensors", "[NAME]", "lists the sensors and whether they work, or tells more about one",
-				    [this, &agent](const Call &call, bool raw) { return Sensors(agent, call, raw); });
-				add("processors", "[NAME]",
+				add("sensors", "NAME", true, "lists the sensors and whether they work, or tells more about one",
+				    [this, &agent](const Call &call, bool raw) {
+					    return !raw && HasWith(call) ? DrawSensor(agent, call) : Sensors(agent, call, raw);
+				    });
+				add("processors", "NAME", false,
 				    "lists what turns the views of the sensors into world fields, or tells more about one",
 				    [&agent](const Call &call, bool raw) { return Processors(agent, call, raw); });
-				add("world", "[FIELD]", "lists the world fields, which tasks and 'warn' can use, or tells more about one",
-				    [this, &agent](const Call &call, bool raw) { return World(agent, call, raw); });
+				add("world", "FIELD", true, "lists the world fields, which tasks and 'warn' can use, or tells more about one",
+				    [this, &agent](const Call &call, bool raw) {
+					    return !raw && HasWith(call) ? DrawField(agent, call) : World(agent, call, raw);
+				    });
 			}
 
 			void OnHeadRebuilt(Agent &agent) override {
@@ -209,6 +267,133 @@ namespace bb {
 			void Tick(Agent &agent, double t) override { fields_.Update(agent.Head().Controller().World(), t); }
 
 		  private:
+			static bool HasWith(const Call &call) {
+				return std::find(call.args.begin(), call.args.end(), "--with") != call.args.end();
+			}
+
+			// The program after `NAME --with`. Throws std::runtime_error when the command may not have one.
+			static Visualizers::value_type Wanted(const Agent &agent, const Call &call, const std::string &command) {
+				if (call.read_only)
+					throw std::runtime_error(std::string(kReadOnly) + ", and --with starts a program");
+				if (call.args.size() != 3 || call.args[1] != "--with")
+					throw std::runtime_error("usage: " + command + " --with PROGRAM");
+				const Visualizers all = ReadVisualizers(agent);
+				const auto found = all.find(call.args[2]);
+				if (found == all.end())
+					throw std::runtime_error("no program '" + call.args[2] + "' in world.conf or camera.conf");
+				return *found;
+			}
+
+			static std::string WrongKind(const Agent &agent, const Visualizers::value_type &program, DataKind has) {
+				std::vector<std::string> kinds;
+				for (const DataKind kind : program.second.draws)
+					kinds.emplace_back(Name(kind));
+				const std::vector<std::string> others = NamesFor(ReadVisualizers(agent), has);
+				return program.first + " draws " + Join(kinds, " or ") + ", not " + Name(has) +
+				       (others.empty() ? "; no program in world.conf does" : "; for that: " + Join(others));
+			}
+
+			// Gives data from time t to a program, and shows what that makes of it.
+			static Outcome Draw(Agent &agent, const Visualizers::value_type &program, const std::string &of, double t,
+			                    const ToolInput &input) {
+				const std::time_t clock =
+				    std::time(nullptr) - static_cast<std::time_t>(std::max(0.0, agent.Head().Platform().Time() - t));
+				std::tm parts{};
+				char time[16];
+				localtime_r(&clock, &parts);
+				std::strftime(time, sizeof time, "%H:%M:%S", &parts);
+				return RunTool(
+				    program.first, program.second.tool, agent.Path("."), input,
+				    [&agent, caption = program.first + "  " + of + "  " + time](const std::string &text, const auto &made) {
+					    return ShowFindings(agent, caption, text, made);
+				    });
+			}
+
+			Outcome DrawSensor(Agent &agent, const Call &call) const {
+				const auto program = Wanted(agent, call, "sensors NAME");
+				const std::string &name = call.args[0];
+				const std::vector<SensorInfo> sensors = FindSensors(agent);
+				const auto sensor =
+				    std::find_if(sensors.begin(), sensors.end(), [&name](const SensorInfo &s) { return s.line.name == name; });
+				if (sensor == sensors.end())
+					return Result::Error("no sensor '" + name + "'; 'sensors' lists them");
+				if (sensor->codes.empty())
+					return Result::Error("BB reads nothing from " + name + " yet");
+				const double now = agent.Head().Platform().Time();
+				bool fits = false;
+				for (std::size_t i = 0; i < sensor->codes.size(); ++i) {
+					const DataKind kind = KindOf(sensor->codes[i]);
+					if (!program.second.draws.count(kind))
+						continue;
+					fits = true;
+					const ViewRecord *record = sensor->records[i];
+					if (!record)
+						continue;
+					if (kind == DataKind::PICTURE) {
+						if (const auto picture = NewestPicture(agent, name))
+							return Draw(agent, program, name, picture->time, {"jpg", picture->data});
+					} else if (kind == DataKind::SOUND) {
+						if (const auto wave = waves_.find(name); wave != waves_.end()) {
+							const auto [from, to] = wave->second.Stretch();
+							const Sound sound = RecentAudio(agent.Head()).Between(from, to);
+							if (!sound.samples.empty())
+								return Draw(agent, program, name, sound.End(), {"wav", WavFile(sound.rate, sound.samples)});
+						}
+					} else if (!record->Past().empty()) {
+						std::vector<std::string> names;
+						for (std::size_t k = 0; k < record->Values().size(); ++k)
+							names.push_back(ValueName(sensor->codes[i], k));
+						CsvFile file(now, names);
+						for (const auto &sample : record->Past()) {
+							file.Time(sample.t);
+							for (const double value : sample.values)
+								file.Value(value);
+							file.End();
+						}
+						return Draw(agent, program, name, now, {"csv", file.Text()});
+					}
+				}
+				return Result::Error(fits ? name + " has given nothing to draw yet"
+				                          : WrongKind(agent, program, KindOf(sensor->codes[0])));
+			}
+
+			Outcome DrawField(Agent &agent, const Call &call) const {
+				const auto program = Wanted(agent, call, "world FIELD");
+				const std::string &path = call.args[0];
+				const Worldview &world = agent.Head().Controller().World();
+				const double now = agent.Head().Platform().Time();
+				if (!world.Raw(path))
+					return Result::Error("no value of a field '" + path + "'; 'world' lists them");
+				if (!program.second.draws.count(DataKind::VALUES))
+					return Result::Error(WrongKind(agent, program, DataKind::VALUES));
+				CsvFile file(now, {path});
+				if (const auto *history = world.History(path))
+					for (const auto &sample : history->Window(now - kMinute, now))
+						file.Time(sample.stamp).Value(sample.value).End();
+				else if (const auto *changes = fields_.Changes(path))
+					for (std::size_t i = 0; i < changes->size(); ++i) {
+						const auto &change = (*changes)[i];
+						if (change.value && (i + 1 == changes->size() || (*changes)[i + 1].t > now - kMinute))
+							file.Time(std::max(change.t, now - kMinute)).Value(*change.value).End();
+					}
+				return Draw(agent, program, path, now, {"csv", file.Text()});
+			}
+
+			// For the details of a sensor or a field: which programs can draw it.
+			static void AddPrograms(const Agent &agent, const std::set<DataKind> &kinds, std::vector<Detail> &rows) {
+				try {
+					const Visualizers all = ReadVisualizers(agent);
+					std::set<std::string> names;
+					for (const DataKind kind : kinds)
+						for (const std::string &name : NamesFor(all, kind))
+							names.insert(name);
+					if (!names.empty())
+						rows.push_back({"draw", "--with " + Join({names.begin(), names.end()})});
+				} catch (const std::runtime_error &e) { // a mistake in a file is no reason to show nothing
+					rows.push_back({"draw", e.what(), true});
+				}
+			}
+
 			std::vector<SensorInfo> FindSensors(Agent &agent) const {
 				const double now = agent.Head().Platform().Time();
 				std::vector<SensorInfo> sensors;
@@ -412,6 +597,12 @@ namespace bb {
 						readers.push_back(processor.what.name);
 				if (!readers.empty())
 					rows.push_back({"read by", Join(readers)});
+
+				std::set<DataKind> kinds;
+				for (std::size_t i = 0; i < sensor.codes.size(); ++i)
+					if (sensor.records[i])
+						kinds.insert(KindOf(sensor.codes[i]));
+				AddPrograms(agent, kinds, rows);
 
 				// Fields with the name of the sensor in them are its own. If it has none, those without another one's name may
 				// be.
@@ -695,6 +886,7 @@ namespace bb {
 				if (!watched.empty())
 					rows.push_back({"warns", Join(watched)});
 
+				AddPrograms(agent, {DataKind::VALUES}, rows);
 				if (const double *number = std::get_if<double>(&entry.value)) {
 					if (const auto *history = world.History(path)) {
 						const auto past = history->Window(now - kMinute, now);

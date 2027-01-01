@@ -9,6 +9,7 @@
 #include "bb/CommandRunner.h"
 #include "bb/HeadNode.h"
 #include "bb/Module.h"
+#include "bb/Picture.h"
 #include "bb/Status.h"
 #include "bb/TaskCommands.h"
 
@@ -40,6 +41,11 @@ namespace bb {
 		// What `warn` watches now, for whoever shows the fields. The camera module writes it.
 		std::vector<FieldWatch> &Watched() { return watched_; }
 
+		// Shows a picture on the display, in place of the last one. False when it is too large for that.
+		bool Show(ShownPicture picture);
+		// The last one. Null when there was none.
+		const ShownPicture *Shown() const { return shown_ ? &*shown_ : nullptr; }
+
 		// A path given to a command or in a config file. Relative ones start at the config folder, because the agent
 		// does not know the folder a command was typed in; those with "assets/" or "photos/" in front, at the
 		// folder for those. With `network` (Call::network) it has to be in one of the three, or this throws std::runtime_error.
@@ -59,6 +65,7 @@ namespace bb {
 		std::string config_dir_, assets_dir_, photos_dir_;
 		Status status_;
 		std::vector<FieldWatch> watched_;
+		std::optional<ShownPicture> shown_;
 		CommandRegistry commands_;
 		HeadNode head_;
 		std::vector<std::unique_ptr<Module>> modules_;

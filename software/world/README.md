@@ -1,6 +1,6 @@
 # What BB is aware of
 
-Three commands follow what BB knows from the device to the field that a task can use. They only read, so they also work with a key for the network that may not control BB.
+Three commands follow what BB knows from the device to the field that a task can use. They only read, so they also work with a key for the network that may not control BB. Programs can [draw it](#draw-it-with-a-program) too.
 
 ```
 sensors  --views-->  processors  --fields-->  world  -->  tasks, warn
@@ -19,6 +19,8 @@ The page of a sensor shows its newest view, twice a second:
 - **Any other sensor:** its numbers with their names and last minute.
 
 The page of a field shows its last minute: a number as a line, with the limits of active [warnings](../camera/README.md#watch-and-warn) in orange; yes or no as a bar; and words as a list with their times. Below it are the conditions to copy.
+
+`--with PROGRAM` [draws it in another way](#draw-it-with-a-program).
 
 Pictures and sound do not leave BB this way: `sensors raw NAME` leaves them out for a command from the network.
 
@@ -75,6 +77,47 @@ bb run world camera.light  # one field
 - **`not known yet`:** a processor can write the field, and has not done it.
 - **`in a task`, `in warn`:** a condition to copy. Put your own number in it, and `gt` or `>` for more than.
 - **The past** starts again when `scan` finds a change, because the world is then a new one.
+
+## Draw it with a program
+
+`--with` gives the newest data to a program on the Jetson. It gives back text and, if it wants, a picture, which BB shows over the page of the sensor or field. Esc goes back to that page.
+
+```sh
+bb run sensors microphone --with spectrum  # which pitches were in the last 10 seconds
+> strongest: 440 Hz, about A4
+bb run sensors camera --with edges         # a tool of 'investigate'
+```
+
+The line `draw` of a sensor or field lists the programs for it.
+
+| Program | For | What it draws | Needs |
+| --- | --- | --- | --- |
+| `spectrum` | sound | Time from left to right, pitch from bottom to top, and the brighter, the louder. A hum is a level line, and a voice a stack of wavy ones | `python3`, its OpenCV |
+| the [tools of `investigate`](../camera/README.md#run-a-photo-through-a-program) | pictures | as for `investigate` | |
+
+Your own go in `config/world.local.conf`, which Git ignores. Both files are read for every command, so a change needs no restart.
+
+```ini
+[visualizer trend]
+for = values
+run = python3 /home/me/trend.py {data} {result}
+help = draws where a value is heading
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `for` | What it can draw, one or more of `sound`, `picture` and `values`, with commas between them |
+| `run` | The program. `{data}` becomes the file with the data, and `{result}` where it can put a picture, as a `.jpg` file. 784x330 pixels just fit on the page |
+| `timeout` | Seconds until it is stopped, 30 if not set |
+| `help` | What it does |
+
+| Data | File |
+| --- | --- |
+| `sound` | `.wav`, one channel of 16-bit samples: up to the last 10 seconds of the microphone, without gaps |
+| `picture` | `.jpg`, the newest one of the camera |
+| `values` | `.csv`, the last minute of the field, or of all numbers of the sensor. The first line has the names. The first column is the time in seconds, where 0 is now. Yes is 1 and no is 0, with a line for each change, and words are in quotes |
+
+As for `investigate`, no shell is involved, the files are in memory and gone afterwards, and the program runs in the config folder. What it prints is the text. A key for the network that may only watch cannot start one. With one that may control BB, the text goes back over the network, but no picture or sound.
 
 ## In code
 
