@@ -1,8 +1,26 @@
 #include "bb/Awareness.h"
 
+#include <exception>
+
 #include "Record.h"
+#include "bb/Picture.h"
 
 namespace bb {
+	namespace {
+		std::string Values(const char *key, const std::vector<std::optional<double>> &values) {
+			Row row(key);
+			for (const auto &value : values)
+				row.Add(value);
+			return row;
+		}
+		std::vector<std::optional<double>> ReadValues(Fields &f) {
+			std::vector<std::optional<double>> values;
+			while (f.More())
+				values.push_back(f.Number());
+			return values;
+		}
+	} // namespace
+
 	const char *Name(SensorLine::State state) {
 		return state == SensorLine::State::WORKS ? "works" : state == SensorLine::State::FAILS ? "fails" : "waits";
 	}
@@ -38,20 +56,27 @@ namespace bb {
 		for (const FieldLine &f : a.fields) {
 			lines.push_back(
 			    Row("field").Add(f.path).Add(std::string(Name(f.kind))).Add(f.value).Add(f.age).Add(f.old).Add(f.writer));
-			if (!f.past.empty()) { // of the field in the line above
-				Row past("past");
-				for (const auto &value : f.past)
-					past.Add(value);
-				lines.push_back(past);
-			}
+			if (!f.past.empty())
+				lines.push_back(Values("past", f.past)); // of the field in the line above
 		}
 		for (const Detail &d : a.details)
 			lines.push_back(Row("detail").Add(d.name).Add(d.value).Add(d.wrong));
+		if (!a.wave.levels.empty()) {
+			lines.push_back(Row("wave").Add(a.wave.seconds));
+			lines.push_back(Values("levels", a.wave.levels));
+			lines.push_back(Values("speech", a.wave.speech));
+		}
+		if (!a.picture.empty()) {
+			const std::vector<std::string> picture = WriteShown({"", a.picture});
+			for (auto part = picture.begin() + 1; part != picture.end(); ++part)
+				lines.push_back(Row("picture").Add(*part));
+		}
 		return lines;
 	}
 
 	Awareness ReadAwareness(const std::vector<std::string> &lines) {
 		Awareness a;
+		std::vector<std::string> picture{""};
 		for (const std::string &line : lines) {
 			Fields f(line);
 			if (f.Key() == "sensor") {
@@ -90,8 +115,15 @@ namespace bb {
 				field.writer = f.Text();
 				a.fields.push_back(std::move(field));
 			} else if (f.Key() == "past" && !a.fields.empty()) {
-				while (f.More())
-					a.fields.back().past.push_back(f.Number());
+				a.fields.back().past = ReadValues(f);
+			} else if (f.Key() == "wave") {
+				a.wave.seconds = f.Number().value_or(0);
+			} else if (f.Key() == "levels") {
+				a.wave.levels = ReadValues(f);
+			} else if (f.Key() == "speech") {
+				a.wave.speech = ReadValues(f);
+			} else if (f.Key() == "picture") {
+				picture.push_back(f.Text());
 			} else if (f.Key() == "detail") {
 				Detail d;
 				d.name = f.Text();
@@ -99,6 +131,10 @@ namespace bb {
 				d.wrong = f.Bool();
 				a.details.push_back(std::move(d));
 			}
+		}
+		try {
+			a.picture = ReadShown(picture).jpeg;
+		} catch (const std::exception &) { // a damaged one is none
 		}
 		return a;
 	}

@@ -37,6 +37,13 @@ namespace bb {
 		std::vector<std::optional<double>> past;
 	};
 
+	// The last seconds of a microphone in equal parts, the oldest first. Empty where there was no sound.
+	struct Wave {
+		double seconds = 0;
+		std::vector<std::optional<double>> levels; // the loudest sample of each part in dB, where 0 is the loudest possible
+		std::vector<std::optional<double>> speech; // 1 where BB took it for speech
+	};
+
 	// One thing about the sensor, processor or field that was asked for.
 	struct Detail {
 		std::string name, value;
@@ -48,6 +55,9 @@ namespace bb {
 		std::vector<ProcessorLine> processors;
 		std::vector<FieldLine> fields;
 		std::vector<Detail> details; // when one was asked for, in place of a list
+		// Of one sensor, its newest view: a JPEG file, the last sound, or its numbers, which are in `fields`.
+		std::string picture;
+		Wave wave;
 	};
 
 	const char *Name(SensorLine::State state);

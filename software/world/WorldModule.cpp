@@ -13,6 +13,7 @@
 #include "bb/Awareness.h"
 #include "bb/Camera.h"
 #include "bb/Modules.h"
+#include "bb/Picture.h"
 #include "bb/Text.h"
 
 namespace bb {
@@ -105,6 +106,47 @@ namespace bb {
 			return std::nullopt;
 		}
 
+		// How loud a microphone was in each part of the last seconds.
+		class WaveRecord {
+		  public:
+			static constexpr double kSeconds = 10;
+			static constexpr int kParts = 400;
+
+			void Add(const View &view) {
+				if (view.values.size() < 2 || view.values[0] < 1)
+					return;
+				rate_ = view.values[0];
+				const std::size_t count = view.values.size() - 1;
+				for (std::size_t i = 0; i < count;) {
+					const long part = PartOf(view.stamp + static_cast<double>(i) / rate_);
+					double &peak = peaks_.emplace(part, 0).first->second;
+					// The samples that are in the same part.
+					const double end = (static_cast<double>(part + 1) * kSeconds / kParts - view.stamp) * rate_;
+					const auto next = std::clamp(static_cast<std::size_t>(std::ceil(std::max(0.0, end))), i + 1, count);
+					for (; i < next; ++i)
+						peak = std::max(peak, std::abs(view.values[i + 1]));
+				}
+				peaks_.erase(peaks_.begin(), peaks_.lower_bound(PartOf(view.stamp) - kParts - 1));
+			}
+
+			double Rate() const { return rate_; }
+
+			std::vector<std::optional<double>> Levels(double now) const {
+				std::vector<std::optional<double>> levels(kParts);
+				const long first = PartOf(now) - kParts + 1;
+				for (auto peak = peaks_.lower_bound(first); peak != peaks_.end() && peak->first < first + kParts; ++peak)
+					levels[static_cast<std::size_t>(peak->first - first)] =
+					    std::round(200 * std::log10(std::max(peak->second, 1.0) / 32768)) / 10;
+				return levels;
+			}
+
+		  private:
+			static long PartOf(double t) { return static_cast<long>(std::floor(t * kParts / kSeconds)); }
+
+			double rate_ = 0;
+			std::map<long, double> peaks_; // the loudest sample of each part, by its number since time 0
+		};
+
 		struct SensorInfo {
 			SensorLine line;
 			std::vector<std::string> codes;
@@ -134,8 +176,11 @@ namespace bb {
 		class WorldModule : public Module {
 		  public:
 			void Setup(Agent &agent) override {
-				agent.Head().SetViewListener(
-				    [this](const View &view, double t) { views_[{view.source, view.code}].Add(view, t, PrintOf(view)); });
+				agent.Head().SetViewListener([this](const View &view, double t) {
+					views_[{view.source, view.code}].Add(view, t, PrintOf(view));
+					if (view.code == kAudioView)
+						waves_[view.source].Add(view);
+				});
 				const auto add = [&agent](const std::string &name, const std::string &usage, const std::string &help, auto run) {
 					agent.Commands().Add({name, usage, help, [run](const Call &call) { return run(call, false); }, true});
 					Command raw{name + " raw", usage, "the same for programs, such as the display",
@@ -154,6 +199,7 @@ namespace bb {
 
 			void OnHeadRebuilt(Agent &agent) override {
 				views_.clear();
+				waves_.clear();
 				fields_.Clear();
 				built_ = agent.Head().Platform().Time();
 			}
@@ -251,8 +297,16 @@ namespace bb {
 				const std::vector<SensorInfo> sensors = FindSensors(agent);
 				if (!call.args.empty()) {
 					for (const SensorInfo &sensor : sensors)
-						if (sensor.line.name == call.args[0])
-							return Answer(call, raw, Sensor(agent, sensor, sensors));
+						if (sensor.line.name == call.args[0]) {
+							Awareness awareness;
+							if (raw)
+								AddNewest(agent, sensor, !call.network, awareness);
+							awareness.details = Sensor(agent, sensor, sensors, raw);
+							std::vector<std::vector<std::string>> rows;
+							for (const Detail &detail : awareness.details)
+								rows.push_back({detail.name, detail.value});
+							return Answer(call, raw, awareness, rows, raw ? Last(sensor.line.age) : "");
+						}
 					return Result::Error("no sensor '" + call.args[0] + "'; 'sensors' lists them");
 				}
 				Awareness awareness;
@@ -270,7 +324,53 @@ namespace bb {
 				                  std::to_string(count[SensorLine::State::FAILS]) + " fail");
 			}
 
-			static std::vector<Detail> Sensor(Agent &agent, const SensorInfo &sensor, const std::vector<SensorInfo> &all) {
+			// The newest view of a sensor, for a display. Pictures and sound leave BB only when the owner has a command for that.
+			void AddNewest(Agent &agent, const SensorInfo &sensor, bool media, Awareness &awareness) const {
+				const double now = agent.Head().Platform().Time();
+				for (std::size_t i = 0; i < sensor.codes.size(); ++i) {
+					const std::string &code = sensor.codes[i];
+					const ViewRecord *record = sensor.records[i];
+					if (code == kImageView) {
+						const auto picture = media ? NewestPicture(agent, sensor.line.name) : nullptr;
+						if (picture && picture->data.size() <= kMostShown)
+							awareness.picture = picture->data;
+					} else if (code == kAudioView) {
+						const auto wave = waves_.find(sensor.line.name);
+						if (!media || wave == waves_.end())
+							continue;
+						awareness.wave = {WaveRecord::kSeconds, wave->second.Levels(now),
+						                  FlagPast("audio.speech", now, WaveRecord::kSeconds, WaveRecord::kParts)};
+					} else if (record)
+						for (std::size_t k = 0; k < record->Values().size(); ++k) {
+							FieldLine number;
+							number.kind = FieldLine::Kind::NUMBER;
+							number.path = ValueName(code, k);
+							number.value = Number(code == "V_GEO" ? "geo" : "", record->Values()[k]);
+							number.age = now - record->Last();
+							number.past.resize(kParts);
+							for (const auto &sample : record->Past())
+								if (k < sample.values.size() && sample.t >= now - kMinute)
+									number.past[PartAt(sample.t, now, kMinute, kParts)] = sample.values[k];
+							awareness.fields.push_back(std::move(number));
+						}
+				}
+			}
+
+			static std::string ValueName(const std::string &code, std::size_t k) {
+				const auto &names = ValueNames(code);
+				return k < names.size() ? names[k] : std::to_string(k + 1);
+			}
+
+			static PictureStore::Pointer NewestPicture(Agent &agent, const std::string &camera) {
+				try {
+					return RecentPictures(agent.Head()).Newest(camera);
+				} catch (const std::runtime_error &) { // no camera works
+					return nullptr;
+				}
+			}
+
+			std::vector<Detail> Sensor(Agent &agent, const SensorInfo &sensor, const std::vector<SensorInfo> &all,
+			                           bool raw) const {
 				const double now = agent.Head().Platform().Time();
 				const SensorLine &line = sensor.line;
 				std::vector<Detail> rows;
@@ -284,11 +384,23 @@ namespace bb {
 					    {"view", sensor.codes[i] + ", " +
 					                 (record ? Ago(now - record->Last()) + (record->Rate() ? ", " + Rate(record->Rate()) : "")
 					                         : "never")});
-					if (record && !record->Values().empty()) {
+					if (!record)
+						continue;
+					const std::string &code = sensor.codes[i];
+					if (code == kImageView) {
+						if (const auto picture = NewestPicture(agent, line.name))
+							rows.push_back({"picture", std::to_string(picture->width) + "x" + std::to_string(picture->height) +
+							                               ", " + std::to_string((picture->data.size() + 999) / 1000) + " KB" +
+							                               (picture->data.size() > kMostShown ? ", too large to show" : "")});
+					} else if (code == kAudioView) {
+						if (const auto wave = waves_.find(line.name); wave != waves_.end())
+							rows.push_back({"sound", Decimal(wave->second.Rate(), 0) + " samples/s"});
+					} else if (!record->Values().empty() && !raw) { // a display gets them by themselves
 						std::vector<std::string> values;
-						for (const double value : record->Values())
-							values.push_back(Number("", value));
-						rows.push_back({"values", Join(values, " ")});
+						for (std::size_t k = 0; k < record->Values().size(); ++k)
+							values.push_back(ValueName(code, k) + " " +
+							                 Number(code == "V_GEO" ? "geo" : "", record->Values()[k]));
+						rows.push_back({"values", Join(values)});
 					}
 				}
 				std::vector<std::string> readers;
@@ -317,9 +429,16 @@ namespace bb {
 				}
 				for (const std::string &path : own.empty() ? shared : own)
 					rows.push_back({"field",
-					                path + "  " + (world.IsFresh(path, now) ? "" : "old: ") + Text(path, world.Raw(path)->value),
+					                (raw ? AfterName(path, line.name) : path) + "  " + (world.IsFresh(path, now) ? "" : "old: ") +
+					                    Text(path, world.Raw(path)->value),
 					                !world.IsFresh(path, now)});
 				return rows;
+			}
+
+			// "light" for "camera.webcam.light": a page has the name of the sensor already, and little room.
+			static std::string AfterName(const std::string &path, const std::string &sensor) {
+				const std::size_t at = ("." + path).find("." + sensor + ".");
+				return at == std::string::npos ? path : path.substr(at + sensor.size() + 1);
 			}
 
 			static bool Reads(const ProcessorStatus &processor, const std::vector<std::string> &codes) {
@@ -477,34 +596,40 @@ namespace bb {
 				                  (unknown ? ", " + std::to_string(unknown) + " not known yet" : ""));
 			}
 
+			// Which of the equal parts of the last `seconds` a time is in.
+			static std::size_t PartAt(double t, double now, double seconds, int parts) {
+				return static_cast<std::size_t>(
+				    std::clamp(static_cast<int>(std::floor((t - (now - seconds)) * parts / seconds)), 0, parts - 1));
+			}
+
 			// The last minute of a number, or of yes and no, for FieldLine.
 			std::vector<std::optional<double>> Past(const Worldview &world, const std::string &path, double now) const {
+				const auto *history = world.History(path);
+				if (!history)
+					return FlagPast(path, now, kMinute, kParts);
+				std::vector<std::optional<double>> past(kParts);
+				for (const auto &sample : history->Window(now - kMinute, now))
+					past[PartAt(sample.stamp, now, kMinute, kParts)] = sample.value;
+				return past;
+			}
+
+			// Empty for a field that was never yes or no.
+			std::vector<std::optional<double>> FlagPast(const std::string &path, double now, double seconds, int parts) const {
 				std::vector<std::optional<double>> past;
-				const double part = kMinute / kParts;
-				if (const auto *history = world.History(path)) {
-					past.resize(kParts);
-					for (const auto &sample : history->Window(now - kMinute, now)) {
-						const int i = static_cast<int>((sample.stamp - (now - kMinute)) / part);
-						past[static_cast<std::size_t>(std::clamp(i, 0, kParts - 1))] = sample.value;
-					}
-				} else if (const auto *changes = fields_.Changes(path);
-				           changes && std::any_of(changes->begin(), changes->end(), [](const auto &change) {
-					           return change.value && std::holds_alternative<bool>(*change.value);
-				           })) {
-					past.resize(kParts);
-					for (std::size_t i = 0; i < changes->size(); ++i) {
-						const auto &change = (*changes)[i];
-						if (!change.value || !std::holds_alternative<bool>(*change.value))
-							continue;
-						const double value = std::get<bool>(*change.value) ? 1 : 0;
-						const double end = i + 1 < changes->size() ? (*changes)[i + 1].t : now;
-						const int first = static_cast<int>(std::floor((change.t - (now - kMinute)) / part));
-						const int last = static_cast<int>(std::floor((end - (now - kMinute)) / part));
-						for (int k = std::max(first, 0); k <= std::min(last, kParts - 1); ++k) {
-							auto &at = past[static_cast<std::size_t>(k)];
-							at = std::max(at.value_or(0), value); // a short yes must not be lost
-						}
-					}
+				const auto *changes = fields_.Changes(path);
+				if (!changes)
+					return past;
+				for (std::size_t i = 0; i < changes->size(); ++i) {
+					const auto &change = (*changes)[i];
+					if (!change.value || !std::holds_alternative<bool>(*change.value))
+						continue;
+					past.resize(static_cast<std::size_t>(parts));
+					const double end = i + 1 < changes->size() ? (*changes)[i + 1].t : now;
+					if (end < now - seconds)
+						continue;
+					const double value = std::get<bool>(*change.value) ? 1 : 0;
+					for (std::size_t k = PartAt(change.t, now, seconds, parts); k <= PartAt(end, now, seconds, parts); ++k)
+						past[k] = std::max(past[k].value_or(0), value); // a short yes must not be lost
 				}
 				return past;
 			}
@@ -564,6 +689,7 @@ namespace bb {
 			}
 
 			ViewRecords views_;
+			std::map<std::string, WaveRecord> waves_; // of each microphone
 			FieldRecord fields_;
 			double built_ = 0; // s, when the tree was
 		};

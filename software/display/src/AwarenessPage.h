@@ -36,6 +36,8 @@ namespace bb::display {
 		Table List(const Settings &settings) const;
 		void DrawList(Image &image, const Rect &area, const Settings &settings);
 		void DrawDetails(Image &image, const Rect &area, const Settings &settings);
+		void DrawPicture(Image &image, const Rect &area, const Settings &settings);
+		void DrawWave(Image &image, const Rect &area, const Settings &settings) const;
 		void DrawTitle(Image &image, const Rect &area, const Settings &settings, int part, int parts) const;
 
 		View view_;
@@ -48,5 +50,8 @@ namespace bb::display {
 		std::string chosen_;
 		std::size_t chosen_at_ = 0;
 		int part_ = 0; // of the details, when they do not fit
+		int parts_ = 1;
+		Image picture_; // unpacked in the size that it has on the page
+		Size picture_room_;
 	};
 } // namespace bb::display

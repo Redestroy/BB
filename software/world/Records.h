@@ -29,13 +29,23 @@ namespace bb {
 		std::optional<double> StuckSince(double t) const;
 		// The numbers of the newest view, when there are only a few.
 		const std::vector<double> &Values() const { return values_; }
+		// Those of the last minute, the oldest first.
+		struct Sample {
+			double t = 0;
+			std::vector<double> values;
+		};
+		const std::deque<Sample> &Past() const { return past_; }
 
 	  private:
 		std::deque<double> times_;
 		std::optional<std::size_t> print_;
 		double same_since_ = 0;
 		std::vector<double> values_;
+		std::deque<Sample> past_;
 	};
+
+	// What the numbers of a view are, from the table of views in the specification of MRS. Empty for a code that is not in it.
+	const std::vector<std::string> &ValueNames(const std::string &code);
 
 	// By the source and the code of the views.
 	using ViewRecords = std::map<std::pair<std::string, std::string>, ViewRecord>;
