@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 
 WIDTH, HEIGHT = 784, 330  # pixels, as large as a picture can be on BB's display
-LEFT, BOTTOM, TOP = 64, 26, 26  # room for the texts
+BOTTOM, TOP = 26, 26  # room for the texts
 LOWEST = 60.0  # Hz
 RANGE = 60.0  # dB from the darkest to the brightest
 QUIETEST = -70.0  # dB; the brightest colour is never for less, so that silence stays dark
@@ -48,9 +48,13 @@ def loudness(sound, rate, edges, columns):
     return 20 * np.log10(np.maximum(picture, 1e-7)), best * step
 
 
+def text_width(text):
+    return cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+
+
 def label(image, text, x, y, right=False):
     if right:
-        x -= cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)[0][0]
+        x -= text_width(text)
     cv2.putText(image, text, (int(x), int(y)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, TEXT, 1, cv2.LINE_AA)
 
 
@@ -61,8 +65,10 @@ def main():
     if len(sound) < rate // 10:
         sys.exit("less than 0.1 s of sound")
     seconds = len(sound) / float(rate)
-    width, height = WIDTH - LEFT, HEIGHT - TOP - BOTTOM
     highest = min(8000.0, rate / 2.0)
+    marks = {f: "%d Hz" % f if f < 1000 else "%d kHz" % (f // 1000) for f in [100, 200, 500, 1000, 2000, 5000]}
+    left = max(text_width(text) for text in marks.values()) + 14  # the letters differ between versions of OpenCV
+    width, height = WIDTH - left, HEIGHT - TOP - BOTTOM
     octaves = np.log2(highest / LOWEST)
     edges = LOWEST * 2 ** (np.linspace(0, 1, height + 1) * octaves)
     picture, pitch = loudness(sound, rate, edges, width)
@@ -72,19 +78,19 @@ def main():
     image = np.empty((HEIGHT, WIDTH, 3), np.uint8)
     image[:] = COLORS[0]
     for channel in range(3):
-        image[TOP:TOP + height, LEFT:, channel] = np.interp(shade, range(len(COLORS)), COLORS[:, channel])
+        image[TOP:TOP + height, left:, channel] = np.interp(shade, range(len(COLORS)), COLORS[:, channel])
 
-    for frequency in [100, 200, 500, 1000, 2000, 5000]:
+    for frequency, text in sorted(marks.items()):
         if frequency < highest:
             y = TOP + np.log2(highest / frequency) / octaves * (height - 1)
-            cv2.line(image, (LEFT - 6, int(y)), (LEFT - 1, int(y)), TEXT, 1)
-            label(image, "%d Hz" % frequency if frequency < 1000 else "%d kHz" % (frequency // 1000), LEFT - 10, y + 5, True)
+            cv2.line(image, (left - 6, int(y)), (left - 1, int(y)), TEXT, 1)
+            label(image, text, left - 10, y + 5, True)
     every = next(s for s in [0.1, 0.5, 1, 2, 5, 10, 60, 600] if seconds / s <= 10)
     for i in range(int(seconds / every) + 1):
         x = WIDTH - 1 - i * every / seconds * (width - 1)
         cv2.line(image, (int(x), TOP + height), (int(x), TOP + height + 5), TEXT, 1)
         text = "%g s" % (-i * every) if i else "end"
-        if x - LEFT > 20:
+        if x - left > 20:
             label(image, text, min(x + 16, WIDTH - 2), HEIGHT - 5, True)
 
     if float(picture.max()) <= QUIETEST:
