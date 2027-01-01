@@ -679,7 +679,7 @@ TEST_CASE_FIXTURE(Fixture, "a tool gets a photo, and gives back text and a chang
 
 	CHECK(Run("investigate edges").message == "edges: false failed with exit status 1");
 	CHECK(Run("investigate slow").message == "slow: sh took too long and was stopped");
-	CHECK(Run("investigate wrong").message.find("wrong made no usable photo: ") == 0);
+	CHECK(Run("investigate wrong").message.find("wrong made no usable picture: ") == 0);
 	CHECK(Run("investigate long").message == "long wrote too much and was stopped");
 	CHECK(Run("investigate none").message.find("no tool 'none'") == 0);
 	CHECK(Run("investigate copy nothing").message == "cannot read nothing.jpg: no such file");

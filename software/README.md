@@ -142,7 +142,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Pictures: `see`, `camera`, `look`, `photo`, `investigate`, `warn` | `camera/`, `tests/test_camera.cpp`; settings in [`config/camera.conf`](camera/README.md#settings) | The world fields `camera.*` and `seen.*`, `Status::looks` and `warnings`, the photos folder |
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
-| Awareness: `sensors`, `processors`, `world` | `world/`, `tests/test_world.cpp` | Nothing |
+| Awareness: `sensors`, `processors`, `world` | `world/`, `tests/test_world.cpp`; programs in [`config/world.conf`](world/README.md#draw-it-with-a-program) | `Status::looks` |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

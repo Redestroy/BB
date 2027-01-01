@@ -4,5 +4,6 @@ config/commands.local.conf
 config/display.local.conf
 config/llm.local.conf
 config/voice.local.conf
+config/world.local.conf
 config/audio.local.conf
 config/camera.local.conf

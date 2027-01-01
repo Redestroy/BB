@@ -41,8 +41,9 @@ namespace bb {
 		std::vector<std::string> args; // the words after the command's name
 		Source source = Source::CLI;
 		Print print;
-		std::string text;     // see Request in Protocol.h, as for `network`
-		bool network = false; // give it to Agent::Path for a file that the command names
+		std::string text;       // see Request in Protocol.h, as for `network`
+		bool network = false;   // give it to Agent::Path for a file that the command names
+		bool read_only = false; // only a `query` can get this, and it may then start no program
 	};
 
 	struct Command {
