@@ -18,6 +18,8 @@ The page of a sensor shows its newest view, twice a second:
 - **A microphone:** how loud the last 10 seconds were, with a bar below where BB heard speech. The height is in decibels, so that a quiet voice can be seen too: nothing is -72 dB or less, and the full height is as loud as the microphone can tell.
 - **Any other sensor:** its numbers with their names and last minute.
 
+The page of a field shows its last minute: a number as a line, with the limits of active [warnings](../camera/README.md#watch-and-warn) in orange; yes or no as a bar; and words as a list with their times. Below it are the conditions to copy.
+
 Pictures and sound do not leave BB this way: `sensors raw NAME` leaves them out for a command from the network.
 
 ## Sensors
@@ -63,6 +65,7 @@ bb run world camera.light  # one field
 > value        25 %, 0.1 s ago
 > old          after 3 s
 > from         Scene, reads V_IMG
+> warns        dark: < 10
 > last minute  24.1 to 67.3 %, 300 values
 > in a task    C_m camera.light lt 25.2 0
 > in warn      camera.light < 25.2

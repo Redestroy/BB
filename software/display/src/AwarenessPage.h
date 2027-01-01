@@ -37,6 +37,7 @@ namespace bb::display {
 		void DrawList(Image &image, const Rect &area, const Settings &settings);
 		void DrawDetails(Image &image, const Rect &area, const Settings &settings);
 		void DrawPicture(Image &image, const Rect &area, const Settings &settings);
+		void DrawGraph(Image &image, const Rect &area, const Settings &settings) const;
 		void DrawWave(Image &image, const Rect &area, const Settings &settings) const;
 		void DrawTitle(Image &image, const Rect &area, const Settings &settings, int part, int parts) const;
 

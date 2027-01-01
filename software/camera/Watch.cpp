@@ -77,6 +77,25 @@ namespace bb {
 		                                                   std::move(parts));
 	}
 
+	std::vector<FieldWatch> FieldsIn(const std::string &condition, const std::string &name) {
+		std::vector<FieldWatch> fields;
+		const std::vector<std::string> words = ConditionWords(condition);
+		for (std::size_t i = 0; i < words.size(); ++i) {
+			if (words[i] == "and" || words[i] == "or")
+				continue;
+			FieldWatch field{words[i], "", {}, name};
+			if (words[i] == "not" && i + 1 < words.size())
+				field = {words[++i], "no", {}, name};
+			else if (i + 2 < words.size() && kOperators.count(words[i + 1])) {
+				field.condition = words[i + 1] + " " + words[i + 2];
+				field.limit = ReadNumber(words[i + 2], -1e9, 1e9);
+				i += 2;
+			}
+			fields.push_back(std::move(field));
+		}
+		return fields;
+	}
+
 	void FindingsProcessor::Tick(MRS::Environment::Worldview &world, double) {
 		for (const Finding &finding : *findings_) {
 			world.SetMaxAge("seen." + finding.path, finding.max_age);

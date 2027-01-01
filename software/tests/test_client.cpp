@@ -104,6 +104,7 @@ TEST_CASE("what BB is aware of goes over the socket unchanged") {
 	a.fields = {field};
 	a.details = {{"state", "fails", true}};
 	a.picture = std::string(5000, '\xFE');
+	a.limits = {{-60.5, "quiet: < -60.5"}};
 	a.wave = {10, {-3.5, {}}, {0, 1}};
 	const std::vector<std::string> lines = bb::WriteAwareness(a);
 	CHECK(bb::WriteAwareness(bb::ReadAwareness(lines)) == lines);
@@ -115,6 +116,8 @@ TEST_CASE("what BB is aware of goes over the socket unchanged") {
 	CHECK(back.fields.at(0).past == field.past);
 	CHECK(back.details.at(0).wrong);
 	CHECK(back.picture == a.picture);
+	CHECK(back.limits.at(0).value == -60.5);
+	CHECK(back.limits[0].text == "quiet: < -60.5");
 	CHECK(back.wave.levels == a.wave.levels);
 	CHECK(back.wave.speech == a.wave.speech);
 	CHECK(bb::ReadAwareness({"picture\t???"}).picture.empty());

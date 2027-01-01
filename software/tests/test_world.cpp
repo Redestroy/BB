@@ -212,6 +212,21 @@ TEST_CASE("one field, with a condition that MRS and warn take") {
 	CHECK(f.Line("from") == "from Speech, reads V_AUD");
 	const std::string number = f.Line("in a task").substr(10), warn = f.Line("in warn").substr(8);
 	CHECK(f.Run("warn \"" + warn + "\"").ok);
+	CHECK(f.Run("world audio.level").ok);
+	CHECK(f.Line("warns") == "warns " + warn);
+	CHECK(f.Run("world raw audio.level").ok);
+	const bb::Awareness level = bb::ReadAwareness(f.lines);
+	REQUIRE(level.fields.size() == 1);
+	CHECK(level.fields[0].past.size() == 600);
+	CHECK(level.fields[0].past.back().has_value());
+	REQUIRE(level.limits.size() == 1);
+	CHECK(level.limits[0].text == warn);
+	CHECK(f.Run("warn motion").ok);
+	CHECK(f.Run("world camera.motion").ok);
+	CHECK(f.Line("warns") == "warns motion: yes");
+	CHECK(f.Run("warn stop").ok);
+	CHECK(f.Run("world camera.motion").ok);
+	CHECK(f.Line("warns").empty());
 	CHECK(f.Run("world audio.speech").ok);
 	CHECK(f.Has(f.Line("last minute"), "yes 1 time")); // the sound was loud enough
 	CHECK(f.Run("world camera.motion").ok);
@@ -225,6 +240,10 @@ TEST_CASE("one field, with a condition that MRS and warn take") {
 	f.agent->Tick();
 	CHECK(f.Run("world audio.cue").ok);
 	CHECK(f.Has(f.Line("before"), "before command 0.0 s ago"));
+	CHECK(f.Run("world raw audio.cue").ok);
+	const bb::Awareness cue = bb::ReadAwareness(f.lines);
+	CHECK(cue.fields.empty());
+	CHECK(cue.details.back().name == "before");
 }
 
 TEST_CASE("the same for the display") {

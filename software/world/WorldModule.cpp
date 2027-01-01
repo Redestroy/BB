@@ -24,9 +24,11 @@ namespace bb {
 		using MRS::Environment::View;
 		using MRS::Environment::Worldview;
 
-		constexpr double kStart = 10;  // s that a sensor may take until its first view
-		constexpr double kMinute = 60; // s of the past that are shown
-		constexpr int kParts = 120;    // of that minute, for a graph
+		constexpr double kStart = 10;   // s that a sensor may take until its first view
+		constexpr double kMinute = 60;  // s of the past that are shown
+		constexpr int kParts = 120;     // of that minute, for a small graph
+		constexpr int kFineParts = 600; // and for a large one
+		constexpr int kMostBefore = 20; // words that a field was before
 
 		std::string Decimal(double value, int digits) {
 			std::ostringstream text;
@@ -540,8 +542,16 @@ namespace bb {
 				const Worldview &world = agent.Head().Controller().World();
 				const double now = agent.Head().Platform().Time();
 				const std::vector<ProcessorStatus> processors = agent.Head().Processors();
-				if (!wanted.empty() && world.Raw(wanted))
-					return Answer(call, raw, Field(agent, wanted, processors));
+				if (!wanted.empty() && world.Raw(wanted)) {
+					Awareness awareness;
+					awareness.details = Field(agent, wanted, processors, raw);
+					if (raw)
+						AddPast(agent, wanted, awareness);
+					std::vector<std::vector<std::string>> rows;
+					for (const Detail &detail : awareness.details)
+						rows.push_back({detail.name, detail.value});
+					return Answer(call, raw, awareness, rows, raw ? Ago(now - world.Raw(wanted)->stamp) : "");
+				}
 
 				std::vector<FieldLine> fields;
 				int old = 0, unknown = 0;
@@ -561,7 +571,7 @@ namespace bb {
 					const ProcessorStatus *writer = WriterOf(path, processors);
 					field.writer = writer ? writer->what.name : CleanLine(entry.source);
 					if (raw)
-						field.past = Past(world, path, now);
+						field.past = Past(world, path, now, kParts);
 					fields.push_back(std::move(field));
 				}
 				for (const ProcessorStatus &processor : processors)
@@ -603,13 +613,14 @@ namespace bb {
 			}
 
 			// The last minute of a number, or of yes and no, for FieldLine.
-			std::vector<std::optional<double>> Past(const Worldview &world, const std::string &path, double now) const {
+			std::vector<std::optional<double>> Past(const Worldview &world, const std::string &path, double now,
+			                                        int parts) const {
 				const auto *history = world.History(path);
 				if (!history)
-					return FlagPast(path, now, kMinute, kParts);
-				std::vector<std::optional<double>> past(kParts);
+					return FlagPast(path, now, kMinute, parts);
+				std::vector<std::optional<double>> past(static_cast<std::size_t>(parts));
 				for (const auto &sample : history->Window(now - kMinute, now))
-					past[PartAt(sample.stamp, now, kMinute, kParts)] = sample.value;
+					past[PartAt(sample.stamp, now, kMinute, parts)] = sample.value;
 				return past;
 			}
 
@@ -634,8 +645,32 @@ namespace bb {
 				return past;
 			}
 
-			std::vector<Detail> Field(Agent &agent, const std::string &path,
-			                          const std::vector<ProcessorStatus> &processors) const {
+			// "dark: < 10", or the name alone when that is the condition itself.
+			static std::string Describe(const FieldWatch &watch) {
+				const bool named = watch.name.find(watch.field) == std::string::npos;
+				return watch.name + (!named ? "" : ": " + (watch.condition.empty() ? "yes" : watch.condition));
+			}
+
+			// For the large graph of a field.
+			void AddPast(Agent &agent, const std::string &path, Awareness &awareness) const {
+				const Worldview &world = agent.Head().Controller().World();
+				const double now = agent.Head().Platform().Time();
+				const auto entry = *world.Raw(path);
+				if (std::holds_alternative<std::string>(entry.value))
+					return;
+				FieldLine field;
+				field.path = path;
+				field.kind = std::holds_alternative<double>(entry.value) ? FieldLine::Kind::NUMBER : FieldLine::Kind::FLAG;
+				field.old = !world.IsFresh(path, now);
+				field.past = Past(world, path, now, kFineParts);
+				awareness.fields.push_back(std::move(field));
+				for (const FieldWatch &watch : agent.Watched())
+					if (watch.field == path && watch.limit)
+						awareness.limits.push_back({*watch.limit, Describe(watch)});
+			}
+
+			std::vector<Detail> Field(Agent &agent, const std::string &path, const std::vector<ProcessorStatus> &processors,
+			                          bool raw) const {
 				const Worldview &world = agent.Head().Controller().World();
 				const double now = agent.Head().Platform().Time();
 				const auto entry = *world.Raw(path);
@@ -652,6 +687,13 @@ namespace bb {
 					                                                 : ", reads " + Join(writer->what.subscriptions, " or "))});
 				else if (!entry.source.empty())
 					rows.push_back({"from", CleanLine(entry.source)});
+
+				std::vector<std::string> watched;
+				for (const FieldWatch &watch : agent.Watched())
+					if (watch.field == path)
+						watched.push_back(Describe(watch));
+				if (!watched.empty())
+					rows.push_back({"warns", Join(watched)});
 
 				if (const double *number = std::get_if<double>(&entry.value)) {
 					if (const auto *history = world.History(path)) {
@@ -675,15 +717,21 @@ namespace bb {
 					rows.push_back({"in a task", "C_? ?_1/ with ?_1: " + path + " T/"});
 					rows.push_back({"in warn", path});
 				} else {
+					std::vector<Detail> before;
 					if (const auto *changes = fields_.Changes(path)) {
 						std::vector<std::string> values;
-						for (auto change = changes->rbegin(); change != changes->rend() && values.size() < 5; ++change)
+						for (auto change = changes->rbegin();
+						     change != changes->rend() && values.size() < (raw ? kMostBefore : 5); ++change)
 							if (change->value)
 								values.push_back(Text(path, *change->value) + " " + Ago(now - change->t));
-						if (!values.empty())
+						if (!values.empty() && !raw)
 							rows.push_back({"before", Join(values)});
+						else
+							for (const std::string &value : values) // a display has a line for each
+								before.push_back({"before", value});
 					}
 					rows.push_back({"in a task", "not in conditions: they take numbers, and yes or no"});
+					rows.insert(rows.end(), before.begin(), before.end());
 				}
 				return rows;
 			}

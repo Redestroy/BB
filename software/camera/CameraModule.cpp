@@ -280,7 +280,7 @@ namespace bb {
 				     "without CONDITION, lists what is watched",
 				     [this, &agent](const Call &call) { return Warn(agent, call); }});
 				agent.Commands().Add({"warn stop", "[CONDITION]", "stops watching for CONDITION, or for everything",
-				                      [this](const Call &call) { return StopWarning(call); }});
+				                      [this, &agent](const Call &call) { return StopWarning(agent, call); }});
 				for (const char *name : {"photo", "snap"})
 					agent.Commands().Add(
 					    {name, "[--on CAMERA] [FILE]",
@@ -650,10 +650,19 @@ namespace bb {
 				else
 					settings.condition = name;
 				watches_.emplace_back(name, std::move(settings), std::move(tool));
+				TellWatched(agent);
 				return Result::Ok("'warn stop' ends it");
 			}
 
-			Outcome StopWarning(const Call &call) {
+			// Which fields are watched, for the pages about them.
+			void TellWatched(Agent &agent) const {
+				agent.Watched().clear();
+				for (const Watch &watch : watches_)
+					for (FieldWatch &field : FieldsIn(watch.Condition(), watch.Name()))
+						agent.Watched().push_back(std::move(field));
+			}
+
+			Outcome StopWarning(Agent &agent, const Call &call) {
 				const std::string name = Joined(call.args);
 				const std::size_t before = watches_.size();
 				if (name.empty())
@@ -665,6 +674,7 @@ namespace bb {
 				if (watches_.size() == before)
 					return Result::Error(name.empty() ? "nothing is watched"
 					                                  : "'" + name + "' is not watched; 'warn' lists what is");
+				TellWatched(agent);
 				return Result::Ok();
 			}
 
