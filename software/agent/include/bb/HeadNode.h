@@ -48,6 +48,7 @@ namespace bb {
 		// Whether the robot has it. The others wait for a view that no sensor gives, or for a field that nothing writes.
 		bool active = false;
 		// Only of the processors that BB added; MRS does not tell about its own.
+		bool timed = false;
 		std::optional<double> last;    // s, when it read a view
 		std::optional<double> seconds; // that it takes for a view, on average
 	};

@@ -39,10 +39,18 @@ namespace bb::display {
 				const std::string command = JoinWords({key.begin() + 1, key.end()});
 				if (key[0] == "face")
 					s.faces[command] = value;
-				else if (value == "tree" || value == "task" || value == "face")
-					s.views[command] = value == "tree" ? View::TREE : value == "task" ? View::TASK : View::FACE;
-				else
-					throw std::runtime_error("a view is tree, task or face");
+				else {
+					static const std::map<std::string, View> views{{"face", View::FACE},
+					                                               {"tree", View::TREE},
+					                                               {"task", View::TASK},
+					                                               {"sensors", View::SENSORS},
+					                                               {"processors", View::PROCESSORS},
+					                                               {"world", View::WORLD}};
+					const auto view = views.find(value);
+					if (view == views.end())
+						throw std::runtime_error("a view is tree, task, sensors, processors, world or face");
+					s.views[command] = view->second;
+				}
 				return;
 			}
 			const std::string name = key.size() == 1 ? key[0] : "";
@@ -68,6 +76,10 @@ namespace bb::display {
 				s.outline = ReadColor(value);
 			else if (name == "console")
 				s.console = ReadColor(value);
+			else if (name == "warning")
+				s.warning = ReadColor(value);
+			else if (name == "chosen")
+				s.chosen = ReadColor(value);
 			else if (name == "command_time")
 				s.command_time = Number(value, 0, 3600);
 			else if (name == "page_time")

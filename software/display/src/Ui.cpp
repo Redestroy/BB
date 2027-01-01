@@ -16,10 +16,6 @@ namespace bb::display {
 		constexpr std::size_t kMostOutput = 60;    // lines of a command in the subtitles
 		constexpr std::size_t kMostPrinted = 1000; // lines in command line mode
 
-		Color Dim(Color color) {
-			return kBlack | ((color >> 1 & 0x7F7F7F) + (color >> 2 & 0x3F3F3F)); // three quarters
-		}
-
 		// Which page of `count` lines, `size` at a time, is shown after `age` seconds.
 		std::size_t Page(std::size_t count, std::size_t size, double age, double page_time) {
 			const std::size_t pages = std::max<std::size_t>(1, (count + size - 1) / size);
@@ -33,7 +29,29 @@ namespace bb::display {
 	} // namespace
 
 	View Ui::ShownView(double now) const {
-		return connected_ && now >= view_from_ ? view_ : View::FACE;
+		return connected_ && !views_.empty() && now >= views_.back().from ? views_.back().view : View::FACE;
+	}
+
+	void Ui::Open(OpenView view) {
+		const auto same = [&view](const OpenView &o) {
+			return o.view == view.view && (!o.page || o.page->Words() == view.page->Words());
+		};
+		// One that is open already comes back, and those over it go.
+		if (const auto found = std::find_if(views_.begin(), views_.end(), same); found != views_.end()) {
+			found->from = view.from;
+			views_.erase(found + 1, views_.end());
+		} else
+			views_.push_back(std::move(view));
+		++revision_;
+	}
+
+	std::string Ui::Query(double now) const {
+		return !command_line_ && ShownView(now) != View::FACE && views_.back().page ? views_.back().page->Query() : "";
+	}
+
+	void Ui::Answer(const std::string &query, const std::vector<std::string> &lines, const Result &result) {
+		if (!views_.empty() && views_.back().page && views_.back().page->Query() == query)
+			revision_ += views_.back().page->Answer(lines, result);
 	}
 
 	Ui::Action Ui::Press(const Key &key) {
@@ -49,12 +67,23 @@ namespace bb::display {
 		if (key.kind == Key::Kind::ESCAPE) {
 			input_.Clear();
 			output_.clear();
-			if (!command_line_)
-				view_ = View::FACE;
+			if (!command_line_ && !views_.empty())
+				views_.pop_back();
+			return {};
+		}
+		if (key.kind == Key::Kind::END && input_.Empty()) {
+			output_.clear();
+			command_line_ = false;
+			views_.clear();
 			return {};
 		}
 		if (command_line_ && (key.kind == Key::Kind::PAGE_UP || key.kind == Key::Kind::PAGE_DOWN)) {
 			scrolled_ = std::max(0, scrolled_ + (key.kind == Key::Kind::PAGE_UP ? 10 : -10));
+			return {};
+		}
+		if (const int step = (key.kind == Key::Kind::PAGE_DOWN) - (key.kind == Key::Kind::PAGE_UP); step) {
+			if (!views_.empty() && views_.back().page)
+				views_.back().page->Move(step);
 			return {};
 		}
 		scrolled_ = 0;
@@ -69,8 +98,14 @@ namespace bb::display {
 		const std::string line = Trim(input_.Take());
 		if (command_line_)
 			Print("> " + line);
-		if (line.empty())
+		if (line.empty()) {
+			if (!command_line_ && !views_.empty() && views_.back().page)
+				if (const std::string words = views_.back().page->Chosen(); !words.empty()) {
+					const View view = views_.back().view;
+					Open({view, views_.back().from, AwarenessPage(view, words)});
+				}
 			return {};
+		}
 		if (line == "cli" && !command_line_) {
 			command_line_ = true;
 			if (printed_.empty())
@@ -82,8 +117,8 @@ namespace bb::display {
 				command_line_ = false;
 			else if (command_line_)
 				Print("this is the command line; 'exit' leaves it");
-			else if (view_ != View::FACE) {
-				view_ = View::FACE;
+			else if (!views_.empty()) {
+				views_.clear();
 				last_ = "exit: ok";
 			} else
 				last_ = "exit: this is the face already";
@@ -127,10 +162,13 @@ namespace bb::display {
 			return;
 		static const std::map<std::string, View> emote{{"emote", View::FACE}};
 		if (FindCommand(emote, mood_.Command()))
-			view_ = View::FACE;
+			views_.clear();
 		else if (const View *view = FindCommand(settings_.views, mood_.Command()); view && *view != View::FACE) {
-			view_ = *view;
-			view_from_ = now + (FindCommand(settings_.faces, mood_.Command()) ? kViewDelay : 0);
+			const std::string command = Trim(mood_.Command());
+			OpenView open{*view, now + (FindCommand(settings_.faces, command) ? kViewDelay : 0), {}};
+			if (*view == View::SENSORS || *view == View::PROCESSORS || *view == View::WORLD)
+				open.page.emplace(*view, Trim(command.substr(std::min(command.find(' '), command.size()))));
+			Open(std::move(open));
 		}
 	}
 
@@ -145,9 +183,7 @@ namespace bb::display {
 		} catch (const std::exception &e) {
 			caption_ += std::string("  ") + e.what();
 		}
-		view_ = View::PICTURE;
-		view_from_ = now;
-		++revision_;
+		Open({View::PICTURE, now, {}});
 		face_drawn_.clear(); // draw it, also in place of another picture
 	}
 
@@ -187,7 +223,7 @@ namespace bb::display {
 		        static_cast<double>(ShownView(now)),
 		        page(message_since_),
 		        page(output_since_),
-		        page(view_from_)};
+		        page(views_.empty() ? 0 : views_.back().from)};
 	}
 
 	void Ui::Draw(PixelDisplay &display, double now) {
@@ -230,7 +266,7 @@ namespace bb::display {
 		return {kMargin, kMargin, size.width - 2 * kMargin, size.height - lines - subtitles - kMargin};
 	}
 
-	void Ui::DrawText(Image &text, double now) const {
+	void Ui::DrawText(Image &text, double now) {
 		// The typed line and the last command, on a darker strip.
 		const Font &font = Font::Small();
 		const int line = font.Height() + kLeading, columns = (text.Width() - 2 * kMargin) / font.Width();
@@ -332,16 +368,20 @@ namespace bb::display {
 		return lines;
 	}
 
-	void Ui::DrawView(Image &image, const Rect &area, View view, double now) const {
+	void Ui::DrawView(Image &image, const Rect &area, View view, double now) {
 		const Font &font = Font::Small();
 		if (view == View::PICTURE) { // which is on the layer below
 			DrawLabel(image, {area.x, area.y}, Shorten(caption_, area.width / font.Width()), font, settings_.text);
 			return;
 		}
+		if (views_.back().page) {
+			views_.back().page->Draw(image, area, settings_);
+			return;
+		}
 		const std::vector<Line> lines = view == View::TREE ? TreeLines() : TaskLines();
 		const int columns = area.width / font.Width(), top = area.y + font.Height() + kMargin;
 		const auto rows = static_cast<std::size_t>(std::max(1, (area.y + area.height - top) / font.Height()));
-		const std::size_t page = Page(lines.size(), rows, now - view_from_, settings_.page_time);
+		const std::size_t page = Page(lines.size(), rows, now - views_.back().from, settings_.page_time);
 		std::string title = view == View::TREE ? "devices" : "task";
 		if (lines.size() > rows)
 			title += " " + std::to_string(page + 1) + "/" + std::to_string((lines.size() + rows - 1) / rows);

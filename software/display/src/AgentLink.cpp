@@ -7,6 +7,7 @@
 namespace bb::display {
 	namespace {
 		constexpr double kStatusTime = 0.2; // s between two questions
+		constexpr double kWatchTime = 0.5;  // s between two runs of what is watched
 		constexpr double kRetryTime = 1.0;  // s between two tries to connect
 		constexpr std::size_t kMostRunning = 8;
 	} // namespace
@@ -36,6 +37,7 @@ namespace bb::display {
 	void AgentLink::Poll(double now) {
 		PollStatus(now);
 		PollPicture();
+		PollWatched(now);
 		for (std::size_t i = 0; i < running_.size();) {
 			const int id = running_[i].id;
 			std::optional<Result> result;
@@ -53,6 +55,38 @@ namespace bb::display {
 		}
 		for (const auto &[id, result] : std::exchange(ended_, {}))
 			on_result(id, result);
+	}
+
+	void AgentLink::Watch(const std::string &query) {
+		if (query == watched_)
+			return;
+		watched_ = query;
+		next_watch_ = 0; // at once
+		if (query.empty())
+			watcher_.reset(), asking_.clear();
+	}
+
+	void AgentLink::PollWatched(double now) {
+		try {
+			if (!asking_.empty()) {
+				const auto result = watcher_->Poll([this](const std::string &line) { watched_lines_.push_back(line); });
+				if (!result)
+					return;
+				on_answer(std::exchange(asking_, {}), watched_lines_, *result);
+			}
+			if (watched_.empty() || now < next_watch_)
+				return;
+			next_watch_ = now + kWatchTime;
+			if (!watcher_)
+				watcher_ = std::make_unique<Client>(Source::KEYBOARD, socket_);
+			watched_lines_.clear();
+			watcher_->Start(watched_);
+			asking_ = watched_;
+		} catch (const std::exception &) { // the agent has gone, which PollStatus tells
+			watcher_.reset();
+			asking_.clear();
+			next_watch_ = now + kRetryTime;
+		}
 	}
 
 	void AgentLink::PollPicture() {

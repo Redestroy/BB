@@ -490,6 +490,8 @@ TEST_CASE("tree and task views take the place of the face for a while") {
 	CHECK(f.Areas(31)[0] > 0);
 	f.ui->Press(Text("a"));
 	CHECK(f.ui->ShownView(32) == View::TASK);
+	f.ui->Press({Key::Kind::ESCAPE, {}}); // one view at a time
+	CHECK(f.ui->ShownView(32) == View::TREE);
 	f.ui->Press({Key::Kind::ESCAPE, {}});
 	CHECK(f.ui->ShownView(32) == View::FACE);
 
@@ -506,6 +508,140 @@ TEST_CASE("tree and task views take the place of the face for a while") {
 	f.status.activity = {6, "emote hot"};
 	f.ui->SetStatus(f.status, 54);
 	CHECK(f.ui->ShownView(56) == View::FACE);
+}
+
+TEST_CASE("pages show what BB is aware of, and lie on each other") {
+	UiFixture f;
+	const Key down{Key::Kind::PAGE_DOWN, {}}, up{Key::Kind::PAGE_UP, {}}, enter{Key::Kind::ENTER, {}};
+	const Key escape{Key::Kind::ESCAPE, {}}, end{Key::Kind::END, {}};
+	const auto command = [&f](const std::string &line, double now) {
+		++f.status.activity.count;
+		f.status.activity.line = line;
+		f.ui->SetStatus(f.status, now);
+	};
+	// Pixels of a colour in the page.
+	const auto pixels = [&f](Color color, double now) {
+		f.ui->Draw(*f.display, now);
+		int count = 0;
+		for (int y = 0; y < 345; ++y)
+			for (int x = 0; x < 800; ++x)
+				count += f.display->Layer(1).Pixel(x, y) == color;
+		return count;
+	};
+	const auto row = [&f](int y) { return f.display->Layer(1).Pixel(6, y) == f.settings.chosen; };
+	command("help", 0); // what ran first is old news
+	CHECK(f.ui->Query(1).empty());
+
+	command("sensors", 1);
+	CHECK(f.ui->ShownView(1) == View::SENSORS);
+	CHECK(f.ui->Query(1) == "sensors raw");
+	CHECK(pixels(f.settings.chosen, 1) == 0); // no answer yet
+	bb::Awareness a;
+	using State = bb::SensorLine::State;
+	a.sensors = {{State::WORKS, "camera", "USB 1-2", "V_IMG", 5, 0.1, ""},
+	             {State::WAITS, "virtual_camera", "", "V_IMG", {}, {}, ""}};
+	f.ui->Answer("world raw", bb::WriteAwareness(a), bb::Result::Ok()); // to an older question
+	CHECK(pixels(f.settings.chosen, 1) == 0);
+	f.ui->Answer("sensors raw", bb::WriteAwareness(a), bb::Result::Ok("2 sensors"));
+	CHECK(pixels(f.settings.chosen, 1) > 0);
+	CHECK(pixels(f.settings.warning, 1) == 0);
+	a.sensors[0].state = State::FAILS;
+	a.sensors[0].note = "late";
+	f.ui->Answer("sensors raw", bb::WriteAwareness(a), bb::Result::Ok("2 sensors"));
+	CHECK(pixels(f.settings.warning, 1) > 100);
+
+	// The choice stays with the name when the lines move.
+	f.ui->Press(down);
+	f.ui->Press(down);
+	a.sensors.insert(a.sensors.begin(), {State::WORKS, "ear", "", "V_AUD", {}, {}, ""});
+	f.ui->Answer("sensors raw", bb::WriteAwareness(a), bb::Result::Ok("3 sensors"));
+	CHECK(f.ui->Press(enter).kind == Ui::Action::Kind::NONE);
+	CHECK(f.ui->Query(2) == "sensors raw virtual_camera");
+	bb::Awareness one;
+	one.details = {{"state", "fails, late", true}, {"view", "V_IMG"}};
+	f.ui->Answer("sensors raw virtual_camera", bb::WriteAwareness(one), bb::Result::Ok());
+	CHECK(pixels(f.settings.warning, 2) > 100);
+	f.ui->Press(enter); // nothing to open
+	CHECK(f.ui->Query(2) == "sensors raw virtual_camera");
+
+	// A command goes on top, and one that is open comes back.
+	command("world camera", 3);
+	CHECK(f.ui->Query(3) == "world raw camera");
+	f.ui->Answer("world raw camera", {}, bb::Result::Error("no field 'camera'"));
+	CHECK(pixels(f.settings.warning, 3) > 100);
+	f.ui->Press(escape);
+	CHECK(f.ui->Query(3) == "sensors raw virtual_camera");
+	f.ui->Press(escape);
+	CHECK(f.ui->Query(3) == "sensors raw");
+	f.ui->Press(up);
+	f.ui->Press(enter);
+	CHECK(f.ui->Query(3) == "sensors raw camera");
+	command("sensors", 4);
+	CHECK(f.ui->Query(4) == "sensors raw");
+	f.ui->Press(escape);
+	CHECK(f.ui->ShownView(4) == View::FACE);
+
+	// End leaves all, but not while a line is typed.
+	command("sensors", 5);
+	command("processors", 5);
+	f.ui->Press(Text("a"));
+	f.ui->Press(end);
+	CHECK(f.ui->ShownView(5) == View::PROCESSORS);
+	f.ui->Press({Key::Kind::BACKSPACE, {}});
+	f.ui->Press(end);
+	CHECK(f.ui->ShownView(5) == View::FACE);
+	CHECK(f.ui->Query(5).empty());
+	f.Type("cli");
+	f.ui->Press(end);
+	CHECK_FALSE(f.ui->CommandLine());
+
+	// A list that is longer than the page goes on at the next part, and the end of it stays the end.
+	command("processors", 6);
+	bb::Awareness many;
+	for (int i = 0; i < 40; ++i)
+		many.processors.push_back({"P" + std::to_string(i), i < 8, "V_IMG", "a", {}, {}, ""});
+	f.ui->Answer("processors raw", bb::WriteAwareness(many), bb::Result::Ok());
+	pixels(f.settings.chosen, 6);
+	CHECK(row(8 + 28 + 20 + 10)); // the first line
+	for (int i = 0; i < 50; ++i) {
+		f.ui->Press(down);
+		CHECK(pixels(f.settings.chosen, 6) > 0);
+	}
+	f.ui->Press(enter);
+	CHECK(f.ui->Query(6) == "processors raw P39");
+}
+
+TEST_CASE("the last minute of a field is drawn beside it") {
+	UiFixture f;
+	f.status.activity = {1, "world"};
+	f.ui->SetStatus(f.status, 1);
+	bb::FieldLine light, motion;
+	light.kind = bb::FieldLine::Kind::NUMBER;
+	light.path = "light";
+	motion.kind = bb::FieldLine::Kind::FLAG;
+	motion.path = "motion";
+	light.past.resize(120);
+	motion.past.resize(120, 0);
+	const auto drawn = [&](double now) {
+		bb::Awareness a;
+		a.fields = {light, motion};
+		f.ui->Answer("world raw", bb::WriteAwareness(a), bb::Result::Ok());
+		f.ui->Draw(*f.display, now);
+		std::vector<int> count(2);
+		for (int y = 56; y < 96; ++y)
+			for (int x = 400; x < 800; ++x)
+				count[y < 76 ? 0 : 1] += f.display->Layer(1).Pixel(x, y) == f.settings.color;
+		return count;
+	};
+	CHECK(drawn(1) == std::vector<int>{0, 0});
+	light.past[60] = 20; // and the same since then
+	motion.past[30] = 1;
+	const auto some = drawn(1);
+	CHECK(some[0] > 100);
+	CHECK(some[1] > 14);
+	CHECK(some[1] < 100);
+	light.past[90] = 60;
+	CHECK(drawn(1)[0] > some[0] + 5);
 }
 
 TEST_CASE("a picture takes the place of the face") {

@@ -75,6 +75,9 @@ namespace {
 		double now = Now();
 		agent.on_status = [&](const bb::Status &status) { ui.SetStatus(status, now); };
 		agent.on_picture = [&](const bb::ShownPicture &picture) { ui.ShowPicture(picture, now); };
+		agent.on_answer = [&](const std::string &query, const std::vector<std::string> &lines, const bb::Result &result) {
+			ui.Answer(query, lines, result);
+		};
 		agent.on_lost = [&] { ui.SetLost(); };
 		agent.on_output = [&](int id, const std::string &line) { ui.Output(line, id == last, now); };
 		agent.on_result = [&](int id, const bb::Result &result) {
@@ -103,6 +106,7 @@ namespace {
 					commands[last] = action.line;
 				}
 			}
+			agent.Watch(ui.Query(now));
 			agent.Poll(now);
 			ui.Draw(display, now);
 			display.Show();

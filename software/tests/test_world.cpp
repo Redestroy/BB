@@ -12,6 +12,7 @@
 #include "Records.h"
 #include "bb/Agent.h"
 #include "bb/Audio.h"
+#include "bb/Awareness.h"
 #include "bb/Modules.h"
 
 namespace {
@@ -177,6 +178,10 @@ TEST_CASE("processors, also those that wait for a sensor") {
 	CHECK(f.Line("V_BAT -> BatteryProcessor") == "V_BAT -> BatteryProcessor waits -> battery, battery.low, battery.critical");
 	CHECK(f.Line("geo.position -> GeoToLocalProcessor") == "geo.position -> GeoToLocalProcessor waits -> pose.enu");
 	CHECK_FALSE(f.Run("processors all").ok);
+	CHECK(f.Run("processors BatteryProcessor").ok);
+	CHECK(f.Line("state") == "state waits for a sensor for V_BAT");
+	CHECK(f.Run("processors Scene").ok);
+	CHECK(f.Line("state") == "state works, no view yet");
 }
 
 TEST_CASE("world fields") {
@@ -218,4 +223,50 @@ TEST_CASE("one field, with a condition that MRS and warn take") {
 	f.agent->Tick();
 	CHECK(f.Run("world audio.cue").ok);
 	CHECK(f.Has(f.Line("before"), "before command 0.0 s ago"));
+}
+
+TEST_CASE("the same for the display") {
+	Fixture f;
+	f.Hear(0.1, 3000);
+	f.Hear(0.1, 0);
+	const int count = f.agent->State().activity.count;
+	const bb::Result sum = f.Run("sensors raw");
+	CHECK(sum.message == f.Run("sensors").message);
+	CHECK(f.agent->State().activity.count == count + 1); // only the one that a person gives
+	CHECK(f.Run("sensors raw").ok);
+	const bb::Awareness sensors = bb::ReadAwareness(f.lines);
+	REQUIRE(sensors.sensors.size() == 2);
+	CHECK(sensors.sensors[0].name == "virtual_microphone");
+	CHECK(sensors.sensors[0].views == "V_AUD");
+	CHECK(sensors.sensors[0].age.has_value());
+	CHECK_FALSE(sensors.sensors[1].age.has_value());
+
+	CHECK(f.Run("processors raw").ok);
+	const bb::Awareness processors = bb::ReadAwareness(f.lines);
+	CHECK(processors.processors.size() == 31);
+	CHECK(processors.processors[0].active);
+	CHECK_FALSE(processors.processors.back().active);
+
+	CHECK(f.Run("world raw audio").ok);
+	const bb::Awareness world = bb::ReadAwareness(f.lines);
+	REQUIRE(world.fields.size() >= 3);
+	using Kind = bb::FieldLine::Kind;
+	CHECK(world.fields[0].path == "audio.cue");
+	CHECK(world.fields[0].kind == Kind::UNKNOWN);
+	CHECK(world.fields[0].past.empty());
+	CHECK(world.fields[1].path == "audio.level");
+	CHECK(world.fields[1].kind == Kind::NUMBER);
+	REQUIRE(world.fields[1].past.size() == 120);
+	CHECK(world.fields[1].past.back().has_value());
+	CHECK_FALSE(world.fields[1].past.front().has_value());
+	CHECK(world.fields[2].path == "audio.speech");
+	CHECK(world.fields[2].kind == Kind::FLAG);
+	REQUIRE(world.fields[2].past.size() == 120);
+	CHECK(world.fields[2].past.back() == 1.0);
+
+	CHECK(f.Run("world raw audio.cue").ok);
+	const bb::Awareness cue = bb::ReadAwareness(f.lines);
+	REQUIRE(cue.details.size() == 2);
+	CHECK(cue.details[0].value == "not known yet");
+	CHECK_FALSE(f.Run("world raw nose").ok);
 }

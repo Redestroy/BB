@@ -183,6 +183,7 @@ namespace bb {
 			const IViewProcessor *found = controller_->Model().chain.Find(entry.name);
 			status.active = found != nullptr;
 			if (const auto *timed = dynamic_cast<const TimedProcessor *>(found)) {
+				status.timed = true;
 				status.last = timed->Last();
 				status.seconds = timed->Seconds();
 			}
