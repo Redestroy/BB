@@ -642,6 +642,69 @@ TEST_CASE("pages show what BB is aware of, and lie on each other") {
 	CHECK(f.ui->Query(6) == "processors raw P39");
 }
 
+TEST_CASE("the pages of actuators, storage and communication devices") {
+	UiFixture f;
+	int count = 0;
+	// Opens a page, gives it this answer, and counts the pixels of a colour in the lines of its list.
+	const auto pixels = [&](const std::string &command, const bb::Awareness &a, Color color, int from, int to) {
+		f.status.activity = {++count, command};
+		f.ui->SetStatus(f.status, count);
+		CHECK(f.ui->Query(count) == command + " raw");
+		f.ui->Answer(command + " raw", bb::WriteAwareness(a), bb::Result::Ok());
+		f.ui->Draw(*f.display, count);
+		int found = 0;
+		for (int y = 56 + from * 20; y < 56 + to * 20; ++y)
+			for (int x = 0; x < 800; ++x)
+				found += f.display->Layer(1).Pixel(x, y) == color;
+		return found;
+	};
+	using State = bb::SensorLine::State;
+	bb::ActuatorLine arm, leg;
+	arm.state = State::WORKS;
+	arm.name = "arm";
+	arm.controller = "fcu";
+	arm.actions = {{"A_MOT", "-1 to 1"}, {"wave", "slow, fast"}};
+	leg.state = State::FAILS;
+	leg.name = "leg";
+	leg.note = "nothing connected";
+	bb::Awareness a;
+	a.actuators = {arm, leg};
+	// An actuator has a line for each action, and they are chosen together.
+	CHECK(pixels("actuators", a, f.settings.chosen, 0, 1) > 700 * 20 / 2);
+	CHECK(pixels("actuators", a, f.settings.chosen, 1, 2) > 700 * 20 / 2);
+	CHECK(pixels("actuators", a, f.settings.chosen, 2, 4) == 0);
+	CHECK(pixels("actuators", a, f.settings.warning, 0, 2) == 0);
+	CHECK(pixels("actuators", a, f.settings.warning, 2, 4) > 100);
+	f.ui->Press({Key::Kind::PAGE_DOWN, {}});
+	f.ui->Press({Key::Kind::ENTER, {}});
+	CHECK(f.ui->Query(count) == "actuators raw leg");
+
+	// The bar is as long as what is used, and orange when little is left.
+	bb::StorageLine disk;
+	disk.state = State::WORKS;
+	disk.name = "disk";
+	disk.used = 0.25;
+	a = {};
+	a.storage = {disk};
+	const int quarter = pixels("storage", a, f.settings.color, 0, 1);
+	a.storage[0].used = 0.5;
+	const int half = pixels("storage", a, f.settings.color, 0, 1);
+	CHECK(quarter > 500);
+	CHECK(half > 1.8 * quarter);
+	a.storage[0].low = true;
+	CHECK(pixels("storage", a, f.settings.color, 0, 1) == 0);
+	CHECK(pixels("storage", a, f.settings.warning, 0, 1) > half);
+
+	bb::LinkLine cable;
+	cable.state = State::WORKS;
+	cable.name = "network";
+	a = {};
+	a.links = {cable};
+	const int none = pixels("communication", a, f.settings.color, 0, 1);
+	a.links[0].traffic.past.assign(60, 1000);
+	CHECK(pixels("communication", a, f.settings.color, 0, 1) > none + 200);
+}
+
 TEST_CASE("the page of a sensor shows its newest view") {
 	UiFixture f;
 	f.status.activity = {1, "sensors eye"};

@@ -1,5 +1,6 @@
-target_sources(bb_modules PRIVATE Records.cpp Visualizers.cpp WorldModule.cpp)
+target_sources(bb_modules PRIVATE HardwareModule.cpp Listing.cpp Records.cpp Visualizers.cpp WorldModule.cpp)
 bb_add_test(test_world test_world.cpp bb_modules)
+bb_add_test(test_hardware test_hardware.cpp bb_modules)
 if(TARGET test_world)
 	target_include_directories(test_world PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

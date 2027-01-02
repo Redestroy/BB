@@ -14,6 +14,7 @@ namespace bb {
 		modules.push_back(MakeLlmModule());
 		modules.push_back(MakeVoiceModule());
 		modules.push_back(MakeWorldModule());
+		modules.push_back(MakeHardwareModule());
 		return modules;
 	}
 } // namespace bb

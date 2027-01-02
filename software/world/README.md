@@ -2,13 +2,15 @@
 
 Three commands follow what BB knows from the device to the field that a task can use. They only read, so they also work with a key for the network that may not control BB. Programs can [draw it](#draw-it-with-a-program) too.
 
+Three more list the devices that BB can use: [`actuators`](#actuators), [`storage`](#storage) and [`communication`](#communication). They have pages in the same way.
+
 ```
 sensors  --views-->  processors  --fields-->  world  -->  tasks, warn
 ```
 
 ## On the display
 
-Each of the three commands also opens a page on [BB's display](../display/README.md), which goes on being updated while it is open. Page Up and Page Down choose a line, and Enter opens it. Esc goes back one page, and End goes straight to the face.
+Each of these commands also opens a page on [BB's display](../display/README.md), which goes on being updated while it is open. Page Up and Page Down choose a line, and Enter opens it. Esc goes back one page, and End goes straight to the face.
 
 Orange marks what is wrong: a sensor that fails, or a field that is too old. Beside each field is its last minute, as a line for a number and as a bar for yes and no. `sensors NAME`, `processors NAME` and `world FIELD` open the page of one.
 
@@ -78,6 +80,47 @@ bb run world camera.light  # one field
 - **`in a task`, `in warn`:** a condition to copy. Put your own number in it, and `gt` or `>` for more than.
 - **The past** starts again when `scan` finds a change, because the world is then a new one.
 
+## Actuators
+
+```sh
+bb run actuators           # what BB can act with
+> commands  ready  robot controller  A_RUN "COMMAND"  api, emote, exec, ...
+> display   ready  bb-display        show TEXT        any text, on 1920x1080 pixels
+>                                    emote FACE       idle, whistle, listen, ...
+> speaker   busy   ALSA              play FILE        mp3, wav; 2 channels, 44100 to 48000 Hz
+bb run actuators speaker   # its port, what it does now, and each action with its whole range
+```
+
+The columns are the name, the state, the controller, and a line for each action with its range. The state is `ready`, `busy` or `fails`.
+
+- **Actions** are BB commands, such as `play`, and MRS actions, such as `A_PXY`. The display and the speaker have only commands, because MRS has no actions for text and sound.
+- **The range** of an MRS action is what its numbers mean, and the limits of the device (`K_A` in MRS).
+- **The controller** is what gives the device its orders: another actuator that works through it, such as the flight controller for the motors of a drone; a driver or program; or else `robot controller`, the one of MRS, which does the steps of tasks.
+- **`busy`** is known for commands in tasks and for speakers, also when another program plays the sound.
+
+## Storage
+
+```sh
+bb run storage             # where BB can store things
+> disk     disk    15.5 GB  1.6 GB left  90 % used
+> memory   memory  2.1 GB   911 MB left  56 % used
+> storage  disk    32.0 GB  -            -          not mounted, so BB cannot use it
+bb run storage disk        # also how much the photos and assets take
+```
+
+`disk` is the one that Linux runs from, the SD card on the Jetson. `storage` is one on USB, which BB does not mount by itself. A battery of a robot body is in this list too, with its energy. It is orange when less than 5 percent is left.
+
+## Communication
+
+```sh
+bb run communication       # what BB can communicate with
+> network  works  J3 NET, eth0                 1000 Mbit/s  receives 5.1 KB/s  sends 890 B/s
+> serial   waits  J10-upper USB 1-3.2, ttyUSB0  -           -                  -              found, but BB does not use it yet
+bb run communication network  # its address, and how much went over it in all
+```
+
+These are network, CAN, serial and Bluetooth devices. Network and CAN devices show their traffic, on the display with its last minute. BB does not send MRS messages to other robots over any of them yet. Interfaces without hardware, such as those of a VPN or of Docker, are left out.
+
 ## Draw it with a program
 
 `--with` gives the newest data to a program on the Jetson. It gives back text and, if it wants, a picture, which BB shows over the page of the sensor or field. Esc goes back to that page.
@@ -121,7 +164,8 @@ As for `investigate`, no shell is involved, the files are in memory and gone aft
 
 ## In code
 
-- **A display** gets the same as data from `sensors raw`, `processors raw` and `world raw`, which [`Awareness.h`](../client/include/bb/Awareness.h) reads.
+- **A display** gets the same as data from `sensors raw`, `processors raw`, `world raw`, `actuators raw`, `storage raw` and `communication raw`, which [`Awareness.h`](../client/include/bb/Awareness.h) reads.
 - **A sensor** can say why it gives nothing with [`SensorState.h`](../agent/include/bb/SensorState.h). It should put its name into `View::source`; without that, BB can only tell its views when no other sensor gives the same kind.
+- **An actuator, a storage or a communication device** can tell more than its MRS capabilities with [`DeviceState.h`](../agent/include/bb/DeviceState.h): actions, controller, what is left, and traffic. Without that, BB shows the capabilities.
 - **[`Records.h`](Records.h)** keeps what MRS does not: how regular the views are, and the past of fields without a number. It knows nothing about BB, so that it can move to MRS.
 - **`HeadNode::Processors`** lists the processors, also those that MRS leaves out.

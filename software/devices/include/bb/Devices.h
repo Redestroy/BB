@@ -8,10 +8,11 @@
 #include <string>
 #include <type_traits>
 
+#include "bb/DeviceState.h"
 #include "bb/HeadNode.h"
 
 namespace bb {
-	class SpeakerNode : public MRS::Device::Actuator {
+	class SpeakerNode : public MRS::Device::Actuator, public ActuatorState {
 	  public:
 		// What an ALSA program such as aplay calls it. IsDefault() is true for the speaker the system uses by default;
 		// that one goes through the system's own settings, so that several programs can share it.
@@ -23,7 +24,7 @@ namespace bb {
 		}
 	};
 
-	class DisplayNode : public MRS::Device::Actuator {
+	class DisplayNode : public MRS::Device::Actuator, public ActuatorState {
 	  public:
 		// Replaces the text on the display. It may have several lines; an empty text clears it.
 		virtual void ShowText(const std::string &text) = 0;

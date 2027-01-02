@@ -2,7 +2,7 @@
 
 This file tracks which ports and pins of BB's Jetson are in use. The board is the **Jetson Nano 2GB Developer Kit** (carrier board P3542). The 4GB kit has different connectors, so do not use its layout here.
 
-When something is connected, change the status of the port or pin and fill in "Used by". For HDMI, camera and USB ports, also change [`software/config/ports.txt`](../software/config/ports.txt), which BB's port scan reads.
+When something is connected, change the status of the port or pin and fill in "Used by". For HDMI, camera, USB and network ports, also change [`software/config/ports.txt`](../software/config/ports.txt), which BB's port scan reads.
 
 ## Status meanings
 

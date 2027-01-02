@@ -1,5 +1,6 @@
 #pragma once
-// What BB is aware of, for a display: the answers to `sensors raw [NAME]`, `processors raw [NAME]` and `world raw [FIELD]`.
+// What BB is aware of, for a display: the answers to `sensors raw [NAME]`, `processors raw [NAME]` and `world raw [FIELD]`,
+// and of what it can use: `actuators raw [NAME]`, `storage raw [NAME]` and `communication raw [NAME]`.
 // Data and no layout. The last line of the answer (Result::message) sums it up.
 #include <optional>
 #include <string>
@@ -37,6 +38,41 @@ namespace bb {
 		std::vector<std::optional<double>> past;
 	};
 
+	struct ActionLine {
+		std::string name;  // an MRS action, or a command of BB
+		std::string range; // what it can take
+	};
+
+	struct ActuatorLine {
+		SensorLine::State state = SensorLine::State::WAITS;
+		std::string name;
+		std::string port;
+		std::string controller; // what gives it its orders
+		std::string note;       // what it does now, or why it does not work
+		std::vector<ActionLine> actions;
+	};
+
+	struct StorageLine {
+		SensorLine::State state = SensorLine::State::WAITS;
+		std::string name;
+		std::string port;
+		std::string holds;          // such as "disk" or "energy"
+		std::string size, left;     // for people to read, with their unit
+		std::optional<double> used; // the part, from 0 to 1
+		bool low = false;           // little is left
+		std::string note;
+	};
+
+	struct LinkLine {
+		SensorLine::State state = SensorLine::State::WAITS;
+		std::string name;
+		std::string port;
+		std::string link;           // its speed, "up", "down" or nothing
+		std::string received, sent; // in the last second
+		std::string note;
+		FieldLine traffic; // only its past: both directions, in bytes a second
+	};
+
 	// The last seconds of a microphone in equal parts, the oldest first. Empty where there was no sound.
 	struct Wave {
 		double seconds = 0;
@@ -60,6 +96,9 @@ namespace bb {
 		std::vector<SensorLine> sensors;
 		std::vector<ProcessorLine> processors;
 		std::vector<FieldLine> fields;
+		std::vector<ActuatorLine> actuators;
+		std::vector<StorageLine> storage;
+		std::vector<LinkLine> links;
 		std::vector<Detail> details; // when one was asked for, in place of a list
 		// Of one sensor, its newest view: a JPEG file, the last sound, or its numbers, which are in `fields`.
 		std::string picture;

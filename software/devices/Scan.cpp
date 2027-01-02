@@ -58,6 +58,14 @@ namespace bb {
 			return {};
 		}
 
+		// "0:0:0:0", the first SCSI address.
+		std::string FirstAddress(const fs::path &folder) {
+			for (const std::string &name : List(folder))
+				if (std::isdigit(static_cast<unsigned char>(name[0])) && name.find(':') != std::string::npos)
+					return name;
+			return {};
+		}
+
 		// The numbers in "1-2.10", which put 1-2.10 after 1-2.9 and a hub before its devices.
 		std::vector<int> Numbers(const std::string &address) {
 			std::vector<int> numbers;
@@ -128,7 +136,16 @@ namespace bb {
 					else
 						other_input = true;
 				} else if (kind == "08") {
-					functions["storage"];
+					std::string &disk = functions["storage"]; // host0/target0:0:0/0:0:0:0/block/sda
+					fs::path at = interface;
+					for (const char *start : {"host", "target", ""}) {
+						const std::string next = *start ? FirstWith(at, start) : FirstAddress(at);
+						if (next.empty())
+							break;
+						at /= next;
+					}
+					if (disk.empty())
+						disk = FirstWith(at / "block", "sd");
 				} else if (kind == "0e") {
 					// One interface of a camera controls it, and has the device. The others bring the pictures.
 					std::string &video = functions["camera"];
@@ -200,6 +217,26 @@ namespace bb {
 						part.model += " [" + part.id + "]";
 					parts.push_back(part);
 				}
+			}
+		}
+
+		// ---- Network
+
+		// The network connectors of the board. Those on USB are found there. Left out are interfaces without hardware, such as
+		// those of Docker or a VPN, and those that the Jetson offers to a computer on its Micro-USB port.
+		void ScanNetwork(const fs::path &root, std::vector<Part> &parts) {
+			const fs::path folder = root / "sys/class/net";
+			for (const std::string &name : List(folder)) {
+				std::error_code error;
+				const fs::path device = fs::canonical(folder / name / "device", error);
+				if (error || device.string().find("gadget") != std::string::npos ||
+				    device.string().find("/usb") != std::string::npos)
+					continue;
+				Part part;
+				part.type = ReadLine(folder / name / "type") == "280" ? "can" : "network"; // as for USB
+				part.port = "NET";
+				part.address = part.device = name;
+				parts.push_back(part);
 			}
 		}
 
@@ -304,6 +341,7 @@ namespace bb {
 		ScanHdmi(base, parts);
 		ScanCsi(base, parts);
 		ScanUsb(base, parts);
+		ScanNetwork(base, parts);
 
 		const std::string card = "hw:" + DefaultCard(base).substr(4) + ",";
 		bool display = false;

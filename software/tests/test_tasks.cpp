@@ -293,7 +293,8 @@ TEST_CASE("another selection algorithm can be added and chosen") {
 	auto *host = new Host;
 	std::vector<std::unique_ptr<bb::Module>> modules;
 	modules.emplace_back(host);
-	modules.push_back(bb::MakeAudioModule()); // for the microphone and the camera in bb.mrsd
+	modules.push_back(bb::MakeDeviceModule()); // these are for the device types in bb.mrsd
+	modules.push_back(bb::MakeAudioModule());
 	modules.push_back(bb::MakeCameraModule());
 	Fixture f(std::move(modules));
 	host->runner->Add(host->reader->FromText(Wait("op.1", "0.01") + Wait("op.2", "0.01"), "test"));

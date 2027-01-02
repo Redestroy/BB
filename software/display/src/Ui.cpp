@@ -166,7 +166,7 @@ namespace bb::display {
 		else if (const View *view = FindCommand(settings_.views, mood_.Command()); view && *view != View::FACE) {
 			const std::string command = Trim(mood_.Command());
 			OpenView open{*view, now + (FindCommand(settings_.faces, command) ? kViewDelay : 0), {}};
-			if (*view == View::SENSORS || *view == View::PROCESSORS || *view == View::WORLD)
+			if (AwarenessPage::Has(*view))
 				// What a program draws comes as a picture, over the page of what it is about.
 				open.page.emplace(
 				    *view, Trim(command.substr(0, command.find(" --with")).substr(std::min(command.find(' '), command.size()))));
