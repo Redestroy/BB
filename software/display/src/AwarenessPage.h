@@ -1,6 +1,7 @@
 #pragma once
-// A page about what BB is aware of: a list of its sensors, view processors or world fields, or one of them in detail. It
-// asks the agent again and again while it is open, and knows nothing about the other views.
+// A page about what BB is aware of or can use: a list of its sensors, view processors, world fields, actuators, storage or
+// communication devices, or one of them in detail. It asks the agent again and again while it is open, and knows nothing about
+// the other views.
 #include <string>
 #include <vector>
 
@@ -11,7 +12,10 @@
 namespace bb::display {
 	class AwarenessPage {
 	  public:
-		// `view` is SENSORS, PROCESSORS or WORLD. `words` is what follows the command, such as the name of a sensor.
+		// Whether a view is one of these pages.
+		static bool Has(View view);
+
+		// `words` is what follows the command, such as the name of a sensor.
 		AwarenessPage(View view, std::string words) : view_(view), words_(std::move(words)) {}
 
 		View Kind() const { return view_; }

@@ -5,6 +5,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include "bb/DeviceState.h"
 #include "bb/Text.h"
 
 namespace bb {
@@ -24,7 +25,7 @@ namespace bb {
 	} // namespace
 
 	// Runs one command at a time, as an MRS task does its actions.
-	class TaskCommands::Node : public MRS::Device::Actuator {
+	class TaskCommands::Node : public MRS::Device::Actuator, public ActuatorState {
 	  public:
 		explicit Node(TaskCommands &owner) : owner_(owner) {}
 		~Node() override { Cancel(); }
@@ -59,6 +60,18 @@ namespace bb {
 				Cancel();
 		}
 		void Safe(double) override { Cancel(); }
+
+		std::vector<ActuatorAction> Actions() const override {
+			std::string names;
+			for (const auto &entry : owner_.commands_.All())
+				if (entry.second.in_tasks)
+					names += (names.empty() ? "" : ", ") + entry.first;
+			return {{std::string(kRunAction) + " \"COMMAND\"", names}};
+		}
+		std::string Busy() const override {
+			const std::string *line = run_ ? owner_.Find(run_->number) : nullptr;
+			return line ? "runs " + CleanLine(*line) : "";
+		}
 
 	  protected:
 		void OnConfigure() override { Declare(MRS::Device::Capability::Act(kRunAction)); }

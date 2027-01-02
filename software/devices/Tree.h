@@ -35,8 +35,15 @@ namespace bb {
 
 	// Adds the node types, one for each Part::type: "keyboard" is `keyboard.linux`. A node is available when something is
 	// connected to its port. They have no MRS capabilities yet: a driver for one adds what it can do.
-	// Displays and speakers are the classes of bb/Devices.h. `show` puts a text on the screen that BB itself runs on.
-	void RegisterPartTypes(MRS::Device::DeviceRegistry &registry, std::function<void(const std::string &)> show);
+	// Displays and speakers are the classes of bb/Devices.h.
+	struct PartContext {
+		std::function<void(const std::string &)> show;         // puts a text on the screen that BB itself runs on
+		std::function<std::vector<std::string>()> faces;       // that this screen can show
+		std::function<std::vector<std::string>()> sound_files; // the types that BB can play
+		std::string root;                                      // as for ScanPorts
+	};
+	// Adds `storage.disk` and `storage.memory` of bb.mrsd too.
+	void RegisterPartTypes(MRS::Device::DeviceRegistry &registry, const PartContext &context);
 
 	// Offers MRS the ports in `parts`, which the owner may change between two builds of the tree.
 	std::unique_ptr<MRS::Port::IPortProvider> MakePartPorts(std::shared_ptr<const std::vector<Part>> parts);

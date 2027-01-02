@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <functional>
 
+#include "../agent/commands/CommandConfig.h"
+#include "../agent/face/Faces.h"
 #include "Scan.h"
 #include "Tree.h"
 #include "bb/Agent.h"
@@ -32,7 +34,17 @@ namespace bb {
 				if (const char *root = std::getenv("BB_SCAN_ROOT"))
 					root_ = root;
 				ports_ = ReadPortList(agent.ReadFile("ports.txt"));
-				RegisterPartTypes(agent.Head().Devices(), [&agent](const std::string &text) { agent.State().message = text; });
+				PartContext context;
+				context.root = root_;
+				context.show = [&agent](const std::string &text) { agent.State().message = text; };
+				context.faces = [&agent] { return FaceNames(agent); };
+				context.sound_files = [&agent] {
+					std::vector<std::string> types;
+					for (const auto &player : ReadCommandConfig(agent).players)
+						types.push_back(player.first);
+					return types;
+				};
+				RegisterPartTypes(agent.Head().Devices(), context);
 				agent.Head().Platform().AddProvider(MakePartPorts(parts_));
 				agent.Commands().Add({"tree", "", "shows the device tree: what is connected to BB",
 				                      [&agent](const Call &c) { return Tree(agent, c); }, true});

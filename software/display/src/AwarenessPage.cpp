@@ -18,7 +18,22 @@ namespace bb::display {
 		constexpr int kNameWidth = 13; // of the details
 
 		const char *CommandOf(View view) {
-			return view == View::SENSORS ? "sensors" : view == View::PROCESSORS ? "processors" : "world";
+			switch (view) {
+			case View::SENSORS:
+				return "sensors";
+			case View::PROCESSORS:
+				return "processors";
+			case View::WORLD:
+				return "world";
+			case View::ACTUATORS:
+				return "actuators";
+			case View::STORAGE:
+				return "storage";
+			case View::COMMUNICATION:
+				return "communication";
+			default:
+				return "";
+			}
 		}
 
 		std::string Decimal(double value, int digits) {
@@ -94,9 +109,13 @@ namespace bb::display {
 		std::vector<std::string> cells;
 		Color color = kWhite;
 		enum class Mark { NONE, GOOD, WRONG } mark = Mark::NONE;
-		std::string note;                 // on a line of its own below
-		std::string heading;              // on a line of its own above
-		const FieldLine *field = nullptr; // whose past goes into the last column
+		std::string note;                           // on a line of its own below
+		std::string heading;                        // on a line of its own above
+		std::vector<std::vector<std::string>> more; // cells of further lines, which belong to this one
+		const FieldLine *field = nullptr;           // whose past goes into the last column
+		std::optional<double> filled;               // from 0 to 1, as a bar in the last column
+
+		int Lines() const { return 1 + static_cast<int>(more.size()) + !note.empty(); } // that can be chosen
 	};
 
 	struct AwarenessPage::Table {
@@ -108,6 +127,10 @@ namespace bb::display {
 		std::size_t rest = 0; // the column that takes the room that is left
 		std::vector<Row> rows;
 	};
+
+	bool AwarenessPage::Has(View view) {
+		return *CommandOf(view) != 0;
+	}
 
 	std::string AwarenessPage::Query() const {
 		return std::string(CommandOf(view_)) + " raw" + (words_.empty() ? "" : " " + words_);
@@ -137,6 +160,12 @@ namespace bb::display {
 			names.push_back(p.name);
 		for (const FieldLine &f : content_.fields)
 			names.push_back(f.path);
+		for (const ActuatorLine &a : content_.actuators)
+			names.push_back(a.name);
+		for (const StorageLine &s : content_.storage)
+			names.push_back(s.name);
+		for (const LinkLine &l : content_.links)
+			names.push_back(l.name);
 		return names;
 	}
 
@@ -167,17 +196,22 @@ namespace bb::display {
 	AwarenessPage::Table AwarenessPage::List(const Settings &settings) const {
 		Table table;
 		const Color dim = Dim(settings.text);
+		// The line of a device, without its cells.
+		const auto part = [&](SensorLine::State state, const std::string &note) {
+			Row row;
+			const bool wrong = state == SensorLine::State::FAILS, good = state == SensorLine::State::WORKS;
+			row.color = wrong ? settings.warning : good ? settings.text : dim;
+			row.mark = wrong ? Row::Mark::WRONG : good ? Row::Mark::GOOD : Row::Mark::NONE;
+			row.note = note;
+			return row;
+		};
 		if (view_ == View::SENSORS) {
 			table.columns = {{"name", 10, 24}, {"port", 6, 24}, {"view", 5, 12}, {"rate", 5, 6}, {"last", 9, 10}};
 			table.rest = 1;
 			for (const SensorLine &s : content_.sensors) {
-				Row row;
-				const bool wrong = s.state == SensorLine::State::FAILS, good = s.state == SensorLine::State::WORKS;
+				Row row = part(s.state, s.note);
 				row.cells = {s.name, s.port, s.views.empty() ? "-" : s.views,
 				             s.rate ? Decimal(*s.rate, *s.rate < 10 ? 1 : 0) + "/s" : "-", Ago(s.age)};
-				row.color = wrong ? settings.warning : good ? settings.text : dim;
-				row.mark = wrong ? Row::Mark::WRONG : good ? Row::Mark::GOOD : Row::Mark::NONE;
-				row.note = s.note;
 				table.rows.push_back(std::move(row));
 			}
 		} else if (view_ == View::PROCESSORS) {
@@ -193,6 +227,44 @@ namespace bb::display {
 				if (!p.active && !waiting)
 					row.heading = "these wait for what they read";
 				waiting = !p.active;
+				table.rows.push_back(std::move(row));
+			}
+		} else if (view_ == View::ACTUATORS) {
+			table.columns = {{"name", 8, 16}, {"action", 6, 20}, {"range", 10, 99}, {"controller", 10, 16}};
+			table.rest = 2;
+			for (const ActuatorLine &a : content_.actuators) {
+				Row row = part(a.state, a.note);
+				row.cells = {a.name, "-", "", a.controller};
+				for (std::size_t i = 0; i < a.actions.size(); ++i)
+					if (i == 0)
+						row.cells[1] = a.actions[i].name, row.cells[2] = a.actions[i].range;
+					else
+						row.more.push_back({"", a.actions[i].name, a.actions[i].range, ""});
+				table.rows.push_back(std::move(row));
+			}
+		} else if (view_ == View::STORAGE) {
+			table.columns = {{"name", 8, 20}, {"holds", 6, 10}, {"size", 8, 10}, {"left", 8, 10}, {"used", 10, 99}};
+			table.rest = 4;
+			for (const StorageLine &s : content_.storage) {
+				const auto or_none = [](const std::string &text) { return text.empty() ? "-" : text; };
+				Row row = part(s.state, s.note);
+				row.cells = {s.name, or_none(s.holds), or_none(s.size), or_none(s.left),
+				             s.used ? Decimal(100 * *s.used, 0) + " %" : "-"};
+				row.filled = s.used;
+				if (s.low) {
+					row.color = settings.warning;
+					row.mark = Row::Mark::WRONG;
+				}
+				table.rows.push_back(std::move(row));
+			}
+		} else if (view_ == View::COMMUNICATION) {
+			table.columns = {{"name", 8, 12},     {"port", 6, 14},  {"link", 5, 12},
+			                 {"receives", 9, 11}, {"sends", 9, 11}, {"last minute", 11, 99}};
+			table.rest = 5;
+			for (const LinkLine &l : content_.links) {
+				Row row = part(l.state, l.note);
+				row.cells = {l.name, l.port, l.link.empty() ? "-" : l.link, l.received, l.sent, ""};
+				row.field = &l.traffic;
 				table.rows.push_back(std::move(row));
 			}
 		} else {
@@ -263,8 +335,11 @@ namespace bb::display {
 		int used = kIndent + kGap * static_cast<int>(count - 1);
 		for (std::size_t c = 0; c < count; ++c) {
 			width[c] = table.columns[c].least;
-			for (const Row &row : table.rows)
+			for (const Row &row : table.rows) {
 				width[c] = std::max(width[c], Length(row.cells[c]));
+				for (const auto &cells : row.more)
+					width[c] = std::max(width[c], Length(cells[c]));
+			}
 			width[c] = std::min(width[c], table.columns[c].most);
 			used += c == table.rest ? 0 : width[c];
 		}
@@ -282,7 +357,7 @@ namespace bb::display {
 		std::vector<int> part(table.rows.size());
 		int parts = 0, filled = 0;
 		for (std::size_t i = 0; i < table.rows.size(); ++i) {
-			const int lines = 1 + !table.rows[i].note.empty() + !table.rows[i].heading.empty();
+			const int lines = table.rows[i].Lines() + !table.rows[i].heading.empty();
 			if (filled + lines > rows && filled > 0)
 				++parts, filled = 0;
 			filled += lines;
@@ -309,7 +384,7 @@ namespace bb::display {
 				y += line;
 			}
 			if (i == chosen)
-				image.FillRect({area.x - 4, y, area.width + 8, line * (row.note.empty() ? 1 : 2)}, settings.chosen);
+				image.FillRect({area.x - 4, y, area.width + 8, line * row.Lines()}, settings.chosen);
 			const double middle = y + line / 2.0;
 			if (row.mark == Row::Mark::GOOD)
 				image.FillEllipse({area.x + 8.0, middle}, 5, 5, settings.color);
@@ -321,7 +396,18 @@ namespace bb::display {
 			if (row.field && room(table.rest) >= kLeast)
 				DrawPast(image, {area.x + start[table.rest] * font.Width(), y + 3, room(table.rest) * font.Width(), line - 6},
 				         *row.field, row.field->old ? settings.warning : settings.color);
+			if (const int from = start[table.rest] + 6, left = all - from; row.filled && left >= kLeast) { // after "100 %"
+				const Rect bar{area.x + from * font.Width(), y + 4, left * font.Width(), line - 8};
+				image.FillRect(bar, Dim(Dim(Dim(settings.color))));
+				image.FillRect({bar.x, bar.y, static_cast<int>(std::lround(*row.filled * bar.width)), bar.height},
+				               row.mark == Row::Mark::WRONG ? settings.warning : settings.color);
+			}
 			y += line;
+			for (const auto &cells : row.more) {
+				for (std::size_t c = 0; c < count; ++c)
+					text(start[c], y, cells[c], room(c), row.color);
+				y += line;
+			}
 			if (!row.note.empty()) {
 				text(kIndent + 2, y, row.note, all - kIndent - 2, row.color);
 				y += line;

@@ -2,14 +2,16 @@
 #
 #   NAME TYPE STATUS ADDRESS...
 #
-# NAME and STATUS (internal, external or unused) are those in hardware/jetson-ports.md. TYPE is HDMI, CSI or USB.
+# NAME and STATUS (internal, external or unused) are those in hardware/jetson-ports.md. TYPE is HDMI, CSI, USB or NET.
 # ADDRESS is what Linux calls the port. A USB 3 connector has two: one for USB 2 devices and one for USB 3 devices.
+# That of a network connector is the name of its interface.
 #
 # An internal HDMI or CSI port always has its display or camera in the tree, also when nothing is connected. What is
 # found on a USB port goes inside BB when the port is internal, and under `external` when it is not, or not listed.
 #
 # HUB is the USB hub on the board that J10 is connected to. A device behind a hub belongs to the nearest address here.
 
+J3        NET  external eth0
 J4        HDMI internal HDMI-A-1
 J5        CSI  unused   csi-0
 J9        USB  external 1-2 2-1

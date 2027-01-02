@@ -45,10 +45,14 @@ namespace bb::display {
 					                                               {"task", View::TASK},
 					                                               {"sensors", View::SENSORS},
 					                                               {"processors", View::PROCESSORS},
-					                                               {"world", View::WORLD}};
+					                                               {"world", View::WORLD},
+					                                               {"actuators", View::ACTUATORS},
+					                                               {"storage", View::STORAGE},
+					                                               {"communication", View::COMMUNICATION}};
 					const auto view = views.find(value);
 					if (view == views.end())
-						throw std::runtime_error("a view is tree, task, sensors, processors, world or face");
+						throw std::runtime_error(
+						    "a view is tree, task, sensors, processors, world, actuators, storage, communication or face");
 					s.views[command] = view->second;
 				}
 				return;

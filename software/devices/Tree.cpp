@@ -1,11 +1,13 @@
 #include "Tree.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 
+#include "Linux.h"
 #include "bb/Devices.h"
 #include <mrs/BuildError.h>
 #include <mrs/device/DeviceNode.h>
@@ -21,6 +23,13 @@ namespace bb {
 		using MRS::Protocol::Record;
 
 		// ---- Node types
+
+		std::string Join(const std::vector<std::string> &words) {
+			std::string text;
+			for (const std::string &word : words)
+				text += (text.empty() ? "" : ", ") + word;
+			return text;
+		}
 
 		// A node at a scanned port, on any of the MRS node classes. Several nodes may share a port.
 		template <class Base> class PartNode : public Base {
@@ -39,10 +48,16 @@ namespace bb {
 		// The screen BB runs on: BB's display program shows the text.
 		class ScreenNode : public PartNode<PixelDisplayNode> {
 		  public:
-			explicit ScreenNode(const std::function<void(const std::string &)> &show) : show_(show) {}
-			void ShowText(const std::string &text) override { show_(text); }
+			explicit ScreenNode(const PartContext &context) : context_(context) {}
+			void ShowText(const std::string &text) override { context_.show(text); }
 			int Width() const override { return Size().first; }
 			int Height() const override { return Size().second; }
+			std::vector<ActuatorAction> Actions() const override {
+				const std::string size = GetParams().Text("size");
+				return {{"show TEXT", size.empty() ? "any text" : "any text, on " + size + " pixels"},
+				        {"emote FACE", Join(context_.faces())}};
+			}
+			std::string Controller() const override { return "bb-display"; }
 
 		  private:
 			std::pair<int, int> Size() const {
@@ -51,11 +66,99 @@ namespace bb {
 					return {};
 				return size;
 			}
-			std::function<void(const std::string &)> show_;
+			const PartContext context_;
 		};
-		struct LinkNode : PartNode<CommunicationDevice> {
+		class LinuxSpeakerNode : public PartNode<SpeakerNode> {
+		  public:
+			explicit LinuxSpeakerNode(const PartContext &context) : context_(context) {}
+			std::vector<ActuatorAction> Actions() const override {
+				const std::string format = SoundFormat(context_.root, GetParams().Text("device"));
+				return {{"play FILE", Join(context_.sound_files()) + (format.empty() ? "" : "; " + format)}};
+			}
+			std::string Controller() const override { return "ALSA"; }
+			std::string Busy() const override {
+				return IsPlaying(context_.root, GetParams().Text("device")) ? "plays a sound" : "";
+			}
+
+		  private:
+			const PartContext context_;
+		};
+
+		// Capacities in MRS are in the unit of their name, such as `memory_kb`.
+		Capability Kilobytes(const std::string &name, double bytes) {
+			return Capability::Store(name, std::floor(bytes / 1024));
+		}
+
+		class MemoryNode : public StorageDevice, public StorageState {
+		  public:
+			explicit MemoryNode(std::string root) : root_(std::move(root)) {}
+			std::optional<Amount> Read() const override { return ReadMemory(root_); }
+
+		  protected:
+			void OnConfigure() override {
+				if (const auto amount = Read())
+					Declare(Kilobytes("memory_kb", amount->size));
+			}
+
+		  private:
+			const std::string root_;
+		};
+		// The disk that Linux runs from. On the Jetson it is the SD card.
+		class SystemDiskNode : public StorageDevice, public StorageState {
+		  public:
+			std::optional<Amount> Read() const override { return ReadFileSystem("/"); }
+
+		  protected:
+			void OnConfigure() override {
+				if (const auto amount = Read())
+					Declare(Kilobytes("disk_kb", amount->size));
+			}
+		};
+		// A disk that is plugged in, such as a USB stick.
+		class DiskNode : public PartNode<StorageDevice>, public StorageState {
+		  public:
+			explicit DiskNode(std::string root) : root_(std::move(root)) {}
+			std::optional<Amount> Read() const override {
+				const std::string folder = Folder();
+				return folder.empty() ? std::nullopt : ReadFileSystem(folder);
+			}
+			std::string Note() const override {
+				const std::string folder = Folder();
+				return folder.empty() ? "not mounted, so BB cannot use it" : "mounted at " + folder;
+			}
+
+		  protected:
+			void OnConfigure() override {
+				PartNode<StorageDevice>::OnConfigure();
+				if (const auto size = DiskSize(root_, GetParams().Text("device")))
+					Declare(Kilobytes("disk_kb", *size));
+			}
+
+		  private:
+			std::string Folder() const {
+				const std::string disk = GetParams().Text("device");
+				return disk.empty() ? "" : MountPoint(root_, disk);
+			}
+			const std::string root_;
+		};
+
+		// BB sends no MRS messages over these yet.
+		class LinkNode : public PartNode<CommunicationDevice>, public LinkState {
+		  public:
+			explicit LinkNode(std::string root) : root_(std::move(root)) {}
+			Reading Read() const override {
+				const std::string type = TypeKey().substr(0, TypeKey().find('.')), device = GetParams().Text("device");
+				if ((type == "network" || type == "can") && !device.empty())
+					return ReadInterface(root_, device);
+				Reading found;
+				found.note = "found, but BB does not use it yet";
+				return found;
+			}
 			bool Send(const std::string &, const std::string &) override { return false; }
 			std::vector<std::string> Receive() override { return {}; }
+
+		  private:
+			const std::string root_;
 		};
 		struct BlockNode : PartNode<ComplexDevice> {
 			void Expand(const DeviceRegistry &) override {}
@@ -230,7 +333,8 @@ namespace bb {
 				return nullptr;
 			}
 			std::vector<PortType> PortTypes() const override {
-				return {*PortType::FromName("USB"), *PortType::FromName("HDMI"), *PortType::FromName("CSI")};
+				return {*PortType::FromName("USB"), *PortType::FromName("HDMI"), *PortType::FromName("CSI"),
+				        *PortType::FromName("NET")};
 			}
 
 		  private:
@@ -251,10 +355,10 @@ namespace bb {
 			words >> port.type >> status;
 			while (words >> address)
 				port.addresses.push_back(address);
-			const bool known_type = port.type == "HDMI" || port.type == "CSI" || port.type == "USB";
+			const bool known_type = port.type == "HDMI" || port.type == "CSI" || port.type == "USB" || port.type == "NET";
 			if (!known_type || (status != "internal" && status != "external" && status != "unused") || port.addresses.empty())
 				throw std::runtime_error("ports.txt line " + std::to_string(number) +
-				                         ": expected NAME, HDMI|CSI|USB, internal|external|unused, ADDRESS...");
+				                         ": expected NAME, HDMI|CSI|USB|NET, internal|external|unused, ADDRESS...");
 			port.internal = status == "internal";
 			ports.push_back(std::move(port));
 		}
@@ -296,21 +400,23 @@ namespace bb {
 		throw std::runtime_error(std::string("bb.mrsd: the head node has no D_X named ") + kInside);
 	}
 
-	void RegisterPartTypes(DeviceRegistry &registry, std::function<void(const std::string &)> show) {
+	void RegisterPartTypes(DeviceRegistry &registry, const PartContext &context) {
+		registry.Add("storage.memory", [root = context.root] { return std::make_unique<MemoryNode>(root); });
+		registry.Register<SystemDiskNode>("storage.disk");
 		for (const PartType &type : kPartTypes) {
 			const std::string key = std::string(type.name) + ".linux", code = type.code;
 			if (key == "display.linux")
-				registry.Add(key, [show] { return std::make_unique<ScreenNode>(show); });
+				registry.Add(key, [context] { return std::make_unique<ScreenNode>(context); });
 			else if (key == "speaker.linux")
-				registry.Register<PartNode<SpeakerNode>>(key);
+				registry.Add(key, [context] { return std::make_unique<LinuxSpeakerNode>(context); });
 			else if (key == "microphone.linux" || key == "camera.linux")
 				continue; // the audio and camera modules have their classes
 			else if (code == "D_S")
 				registry.Register<InputNode>(key);
 			else if (code == "D_C")
-				registry.Register<LinkNode>(key);
+				registry.Add(key, [root = context.root] { return std::make_unique<LinkNode>(root); });
 			else if (code == "D_M")
-				registry.Register<PartNode<StorageDevice>>(key);
+				registry.Add(key, [root = context.root] { return std::make_unique<DiskNode>(root); });
 			else
 				registry.Register<BlockNode>(key);
 		}

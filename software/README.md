@@ -34,7 +34,7 @@ software/build/bin/bb-display    # the face, on a text console of the monitor
 | [`network/`](network/README.md) | The program that takes commands and tasks from the local network |
 | [`llm/`](llm/README.md) | The program that asks a language model or a speech service, for `do`, `ask` and `listen` |
 | [`voice/`](voice/README.md) | The module for commands by voice, and the speech server for your own computer |
-| [`world/`](world/README.md) | The module that shows what BB is aware of: sensors, view processors and world fields |
+| [`world/`](world/README.md) | The module that shows what BB is aware of: sensors, view processors and world fields, and the devices that it can use |
 | [`config/`](config/) | What the agent reads when it runs |
 | [`autostart/`](autostart/README.md) | Starting the agent and the display at power-on |
 | [`tests/`](tests/) | Tests |
@@ -66,6 +66,7 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`HeadNode.h`](agent/include/bb/HeadNode.h) | The MRS robot and its controller, and how to replace the device tree |
 | [`Devices.h`](devices/include/bb/Devices.h) | The display and speaker nodes, and how to find one |
 | [`SensorState.h`](agent/include/bb/SensorState.h) | What a sensor says about itself: why it gives nothing |
+| [`DeviceState.h`](agent/include/bb/DeviceState.h) | What an actuator, a storage or a communication device says about itself |
 | [`Audio.h`](audio/include/bb/Audio.h) | Sound as MRS views, the microphone node, and the recent sound |
 | [`Camera.h`](camera/include/bb/Camera.h) | Pictures as MRS views, the camera node, and the recent pictures |
 | [`Jpeg.h`](camera/include/bb/Jpeg.h) | Reading JPEG pictures; the display uses it too |
@@ -75,14 +76,14 @@ Each header explains its own part. These are the ones that parts of BB share:
 | [`TaskCommands.h`](agent/include/bb/TaskCommands.h) | Commands as steps of tasks ([how to write them](agent/tasks/README.md#bb-commands-in-tasks)) |
 | [`CommandRunner.h`](agent/include/bb/CommandRunner.h) | Running a command line from inside the agent |
 | [`Status.h`](client/include/bb/Status.h) | Everything a display shows, and which module writes which field |
-| [`Awareness.h`](client/include/bb/Awareness.h) | What the pages of `sensors`, `processors` and `world` show |
+| [`Awareness.h`](client/include/bb/Awareness.h) | What the [pages](world/README.md#on-the-display) of the display show |
 | [`Client.h`](client/include/bb/Client.h) | Talking to the agent from another program |
 | [`KeyFile.h`](client/include/bb/KeyFile.h) | Reading a file with a service's key |
 | [`Protocol.h`](client/include/bb/Protocol.h) | The text that goes over the socket |
 
 ### The device tree
 
-At startup, and with `scan`, BB looks at the USB, HDMI and camera ports and builds an MRS device tree of what it finds. `tree` shows it, for example:
+At startup, and with `scan`, BB looks at the USB, HDMI, camera and network ports and builds an MRS device tree of what it finds. `tree` shows it, for example:
 
 ```
 bb
@@ -90,6 +91,8 @@ bb
     commands            (virtual)
     virtual_microphone  (virtual)
     virtual_camera      (virtual)
+    disk                (virtual)
+    memory              (virtual)
     display             J4 HDMI, 1920x1080, default (virtual)
     hub                 HUB USB 1-3, USB 2.0 Hub (virtual)
   external
@@ -97,11 +100,13 @@ bb
       microphone        J9 USB 1-2, hw:1,0
       speaker           J9 USB 1-2, hw:1,0
     keyboard            J10-lower USB 1-3.1, USB Keyboard
+    network             J3 NET, eth0
 ```
 
 - **Inside or outside:** [`config/ports.txt`](config/ports.txt) lists the ports. Parts on internal ports go under `jetson` as virtual nodes, because they are fixed in the design. Everything else goes under `external`. The display on an internal HDMI port stays in the tree when it is not connected.
 - **`commands`** is not hardware. It takes the BB commands in tasks, as an MRS actuator.
 - **`virtual_microphone`** and **`virtual_camera`** are not hardware either. They [hear](audio/README.md) and [see](camera/README.md) files.
+- **`disk`** and **`memory`** are where BB can [store](world/README.md#storage) things.
 - **[Cameras on the network](camera/README.md#a-camera-on-the-network)** come from `camera.local.conf`, because no port scan finds them. A module adds such a sensor with `HeadNode::AddNetworkSensor`.
 - **During a task:** the tree cannot change, so `scan` reports what changed and the tree follows when no task is active.
 - **Default speaker:** every speaker is an actuator. The one marked `default` is the one ALSA uses. A default that is only set in PulseAudio is not seen.
@@ -143,6 +148,7 @@ Each part has its own folder with its own `CMakeLists.txt`, so that parts can be
 | Plain words: `do`, `yes`, `ask`, `llm ...` | `agent/llm/`, `llm/`, `tests/test_llm.cpp`; settings in [`config/llm.conf`](config/README.md#llmconf) | Nothing |
 | Voice: `listen` | `voice/`, `tests/test_voice.cpp`; settings in [`config/voice.conf`](config/README.md#voiceconf) | The world field `audio.cue`; the subtitle through the display node |
 | Awareness: `sensors`, `processors`, `world` | `world/`, `tests/test_world.cpp`; programs in [`config/world.conf`](world/README.md#draw-it-with-a-program) | `Status::looks` |
+| Devices: `actuators`, `storage`, `communication` | `world/HardwareModule.cpp`, `tests/test_hardware.cpp` | Nothing |
 | What the face needs: `emote` and the machine's temperature and memory | `agent/face/`, `tests/test_face.cpp` | `Status::metrics`, `Status::face` |
 | Commands over the network | `network/`, `tests/test_network.cpp` | Nothing: it is a client |
 | Display | `display/`, `tests/test_display.cpp`; settings in `config/display.conf` and `config/face.txt` | Nothing: it is a client |

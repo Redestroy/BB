@@ -14,7 +14,7 @@ bb-display --screen 'file /tmp/bb.ppm 800x480'    # or into a picture file
 
 From top to bottom:
 
-1. **The face**, or a view in its place: the device tree after `tree`, the task after `task list`, a picture after [`look`](../camera/README.md#look-and-photo), and the [pages](../world/README.md#on-the-display) after `sensors`, `processors` and `world`. Views lie on each other. Esc goes back to the one before; End, `exit`, the command `emote` or a restart of the program give the face back.
+1. **The face**, or a view in its place: the device tree after `tree`, the task after `task list`, a picture after [`look`](../camera/README.md#look-and-photo), and the [pages](../world/README.md#on-the-display) after `sensors`, `processors`, `world`, `actuators`, `storage` and `communication`. Views lie on each other. Esc goes back to the one before; End, `exit`, the command `emote` or a restart of the program give the face back.
 2. **Subtitles**: the text of `show`, and the output of a typed command. Long texts go by in pages.
 3. **The line that is typed**, or "no keyboard".
 4. **The last typed command** and its result.
@@ -67,7 +67,7 @@ Ui, Face  --draw-->  PixelDisplay: layers -> frame -> resized  -->  ScreenPort: 
 | `src/Mood` | From the status record to expressions |
 | `src/Face` | From expressions to a picture |
 | `src/Ui` | What goes where, and what keys do |
-| `src/AwarenessPage` | The pages of `sensors`, `processors` and `world` |
+| `src/AwarenessPage` | The [pages](../world/README.md#on-the-display) about what BB is aware of and can use |
 | `src/AgentLink` | The connections to the agent |
 
 The drawing parts, `bb_draw`, know nothing about BB or MRS, so a display node in the agent can use them too. **A new kind of screen** needs only a class derived from `ScreenPort` and a name for it in `OpenScreen`.

@@ -19,6 +19,13 @@ namespace bb {
 				values.push_back(f.Number());
 			return values;
 		}
+		SensorLine::State ReadState(Fields &f) {
+			const std::string state = f.Text();
+			for (const auto known : {SensorLine::State::WORKS, SensorLine::State::FAILS})
+				if (state == Name(known))
+					return known;
+			return SensorLine::State::WAITS;
+		}
 	} // namespace
 
 	const char *Name(SensorLine::State state) {
@@ -59,6 +66,35 @@ namespace bb {
 			if (!f.past.empty())
 				lines.push_back(Values("past", f.past)); // of the field in the line above
 		}
+		for (const ActuatorLine &d : a.actuators) {
+			lines.push_back(
+			    Row("actuator").Add(d.name).Add(std::string(Name(d.state))).Add(d.port).Add(d.controller).Add(d.note));
+			for (const ActionLine &action : d.actions) // of the actuator in the line above
+				lines.push_back(Row("action").Add(action.name).Add(action.range));
+		}
+		for (const StorageLine &d : a.storage)
+			lines.push_back(Row("storage")
+			                    .Add(d.name)
+			                    .Add(std::string(Name(d.state)))
+			                    .Add(d.port)
+			                    .Add(d.holds)
+			                    .Add(d.size)
+			                    .Add(d.left)
+			                    .Add(d.used)
+			                    .Add(d.low)
+			                    .Add(d.note));
+		for (const LinkLine &d : a.links) {
+			lines.push_back(Row("link")
+			                    .Add(d.name)
+			                    .Add(std::string(Name(d.state)))
+			                    .Add(d.port)
+			                    .Add(d.link)
+			                    .Add(d.received)
+			                    .Add(d.sent)
+			                    .Add(d.note));
+			if (!d.traffic.past.empty())
+				lines.push_back(Values("traffic", d.traffic.past));
+		}
 		for (const Detail &d : a.details)
 			lines.push_back(Row("detail").Add(d.name).Add(d.value).Add(d.wrong));
 		for (const Limit &l : a.limits)
@@ -84,10 +120,7 @@ namespace bb {
 			if (f.Key() == "sensor") {
 				SensorLine s;
 				s.name = f.Text();
-				const std::string state = f.Text();
-				for (const auto known : {SensorLine::State::WORKS, SensorLine::State::FAILS})
-					if (state == Name(known))
-						s.state = known;
+				s.state = ReadState(f);
 				s.port = f.Text();
 				s.views = f.Text();
 				s.rate = f.Number();
@@ -118,6 +151,44 @@ namespace bb {
 				a.fields.push_back(std::move(field));
 			} else if (f.Key() == "past" && !a.fields.empty()) {
 				a.fields.back().past = ReadValues(f);
+			} else if (f.Key() == "actuator") {
+				ActuatorLine d;
+				d.name = f.Text();
+				d.state = ReadState(f);
+				d.port = f.Text();
+				d.controller = f.Text();
+				d.note = f.Text();
+				a.actuators.push_back(std::move(d));
+			} else if (f.Key() == "action" && !a.actuators.empty()) {
+				ActionLine action;
+				action.name = f.Text();
+				action.range = f.Text();
+				a.actuators.back().actions.push_back(std::move(action));
+			} else if (f.Key() == "storage") {
+				StorageLine d;
+				d.name = f.Text();
+				d.state = ReadState(f);
+				d.port = f.Text();
+				d.holds = f.Text();
+				d.size = f.Text();
+				d.left = f.Text();
+				d.used = f.Number();
+				d.low = f.Bool();
+				d.note = f.Text();
+				a.storage.push_back(std::move(d));
+			} else if (f.Key() == "link") {
+				LinkLine d;
+				d.name = f.Text();
+				d.state = ReadState(f);
+				d.port = f.Text();
+				d.link = f.Text();
+				d.received = f.Text();
+				d.sent = f.Text();
+				d.note = f.Text();
+				d.traffic.kind = FieldLine::Kind::NUMBER;
+				a.links.push_back(std::move(d));
+			} else if (f.Key() == "traffic" && !a.links.empty()) {
+				a.links.back().traffic.past = ReadValues(f);
 			} else if (f.Key() == "limit") {
 				const double value = f.Number().value_or(0);
 				a.limits.push_back({value, f.Text()});

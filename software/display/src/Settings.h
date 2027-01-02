@@ -7,7 +7,7 @@
 #include "bb/display/PixelDisplay.h"
 
 namespace bb::display {
-	enum class View { FACE, TREE, TASK, PICTURE, SENSORS, PROCESSORS, WORLD };
+	enum class View { FACE, TREE, TASK, PICTURE, SENSORS, PROCESSORS, WORLD, ACTUATORS, STORAGE, COMMUNICATION };
 
 	// Three quarters as bright.
 	inline Color Dim(Color color) {
